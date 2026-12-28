@@ -17,6 +17,7 @@ import { OrdersViewToggle } from "../components/OrdersViewToggle";
 import { useOrdersView } from "../hooks/useOrdersView";
 import type { DeliveryReportRow } from "../lib/deliveriesExport";
 import type { Order } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 
 /** Área "Entregas" — mesma lista de pedidos de Pedidos.tsx/Empresas.tsx, só
@@ -86,23 +87,16 @@ export default function EntregasPage() {
         await doAparelho();
         return;
       }
-      // O Supabase devolve no máximo 1000 linhas por consulta: pagina até acabar.
-      const PAGINA = 1000;
-      const data: any[] = [];
-      let falhou = false;
-      for (let from = 0; ; from += PAGINA) {
-        const { data: lote, error } = await supabase
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
           .from("orders")
           .select("*, client:clients(id, name, cnpj, city, state)")
           .eq("user_id", user?.id)
           .order("created_at", { ascending: false })
           .order("id")
-          .range(from, from + PAGINA - 1);
-        if (error || !lote) { falhou = true; break; }
-        data.push(...lote);
-        if (lote.length < PAGINA) break;
-      }
-      if (falhou) {
+          .range(from, to)
+      );
+      if (error || !data) {
         await doAparelho();
         return;
       }

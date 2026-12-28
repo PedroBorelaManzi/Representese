@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizar, type ItemExtraido } from "./orderExtractionCore.js";
+import { fetchAllRows } from "./fetchAllRows.js";
 
 export interface SalvarItensDoPedidoParams {
   userId: string;
@@ -72,15 +73,21 @@ async function resolverProdutos(
   if (!temCodigo) return { codeToRepresentada, keyToName, codeToCliente };
 
   const [catalogRes, clientCodesRes] = await Promise.all([
-    supabase.from("product_catalog").select("name, code").eq("user_id", userId).eq("category", category).not("code", "is", null),
+    fetchAllRows((from, to) =>
+      supabase.from("product_catalog").select("name, code").eq("user_id", userId).eq("category", category).not("code", "is", null).order("id").range(from, to)
+    ),
     clientId
-      ? supabase
-          .from("client_product_settings")
-          .select("client_code, product_key")
-          .eq("user_id", userId)
-          .eq("client_id", clientId)
-          .eq("category", category)
-          .not("client_code", "is", null)
+      ? fetchAllRows((from, to) =>
+          supabase
+            .from("client_product_settings")
+            .select("client_code, product_key")
+            .eq("user_id", userId)
+            .eq("client_id", clientId)
+            .eq("category", category)
+            .not("client_code", "is", null)
+            .order("id")
+            .range(from, to)
+        )
       : Promise.resolve({ data: [] as any[] }),
   ]);
 

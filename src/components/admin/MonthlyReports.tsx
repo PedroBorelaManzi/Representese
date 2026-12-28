@@ -4,6 +4,7 @@ import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, T
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
 import { cn } from '../../lib/utils';
+import { fetchAllRows } from '../../lib/fetchAllRows';
 
 /* Relatórios (só admin): fechamento do mês, histórico mês a mês e custos/assinaturas.
  * Fontes: RPC admin_monthly_report (leads, contas, anúncios e custos fixos por mês), tabela
@@ -213,7 +214,9 @@ export default function MonthlyReports() {
   const { data: pagamentos } = useQuery({
     queryKey: ['subscription_payments'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('subscription_payments').select('*').eq('is_test', false).order('paid_at', { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase.from('subscription_payments').select('*').eq('is_test', false).order('paid_at', { ascending: false }).order('id').range(from, to)
+      );
       if (error) throw error;
       return ((data ?? []) as Pagamento[]).map((x) => ({ ...x, gross_brl: Number(x.gross_brl), fee_brl: Number(x.fee_brl), net_brl: Number(x.net_brl) }));
     },

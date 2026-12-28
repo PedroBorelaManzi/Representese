@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { CommissionMap, commissionPctFor, monthRange } from './reportGenerator';
 import { FollowupLog } from './followupService';
 import { computeWalletHealthGrouped, clientGroupKey, HealthBucket } from './clientAlerts';
+import { fetchAllRows } from './fetchAllRows';
 
 export interface TrendPoint {
   /** "2026-07" — chave estável do bucket */
@@ -164,28 +165,40 @@ export async function fetchReportAnalytics(
   const yearStart = new Date(year, 0, 1);
 
   const [ordersRes, clientsRes, appointmentsRes, followupsRes] = await Promise.all([
-    supabase
-      .from('orders')
-      .select('id, client_id, category, value, created_at, delivery_date')
-      .eq('user_id', userId)
-      .gte('created_at', trendStart.toISOString())
-      .lte('created_at', end.toISOString()),
-    supabase
-      .from('clients')
-      .select('id, name, city, status, last_contact, created_at, network_name')
-      .eq('user_id', userId),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('orders')
+        .select('id, client_id, category, value, created_at, delivery_date')
+        .eq('user_id', userId)
+        .gte('created_at', trendStart.toISOString())
+        .lte('created_at', end.toISOString())
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('clients')
+        .select('id, name, city, status, last_contact, created_at, network_name')
+        .eq('user_id', userId)
+        .order('id')
+        .range(from, to)
+    ),
     supabase
       .from('appointments')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
       .gte('date', startDateStr)
       .lte('date', endDateStr),
-    supabase
-      .from('client_followup_logs')
-      .select('outcome')
-      .eq('user_id', userId)
-      .gte('contact_date', startDateStr)
-      .lte('contact_date', endDateStr),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('client_followup_logs')
+        .select('outcome')
+        .eq('user_id', userId)
+        .gte('contact_date', startDateStr)
+        .lte('contact_date', endDateStr)
+        .order('id')
+        .range(from, to)
+    ),
   ]);
 
   const firstError = ordersRes.error || clientsRes.error || appointmentsRes.error || followupsRes.error;

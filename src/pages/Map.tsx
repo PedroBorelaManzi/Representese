@@ -28,6 +28,7 @@ import { PageHeader, useConfirm } from "../components/ui";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
+import { fetchAllRows } from '../lib/fetchAllRows';
 
 // Fix for default marker icon in react-leaflet
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -293,14 +294,20 @@ export default function Map() {
       return;
     }
 
-    const { data: clientsData, error: clientsError } = await supabase.from("clients").select("*").eq("user_id", user.id);
+    const { data: clientsData, error: clientsError } = await fetchAllRows((from, to) =>
+      supabase.from("clients").select("*").eq("user_id", user.id).order("id").range(from, to)
+    );
     
     if (!clientsError && clientsData) {
-      const { data: ordersData } = await supabase
-        .from("orders")
-        .select("client_id, category, created_at, file_path, file_name, client:clients(cnpj)")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+      const { data: ordersData } = await fetchAllRows((from, to) =>
+        supabase
+          .from("orders")
+          .select("client_id, category, created_at, file_path, file_name, client:clients(cnpj)")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
 
       const normalize = (s: string) => s?.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
 

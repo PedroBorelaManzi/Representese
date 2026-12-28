@@ -53,9 +53,10 @@ import { runFullSync } from './fullSync';
 import { offlineCache, CacheKeys } from './offlineCache';
 
 // Builders pro chain do supabase-js usado em cada etapa.
-const chainSelectEq = (result: { data: any; error: any }) => ({
-  select: vi.fn(() => ({ eq: vi.fn(() => ({ order: vi.fn(() => ({ range: vi.fn(() => Promise.resolve(result)) })) })) })),
-});
+const chainSelectEq = (result: { data: any; error: any }) => {
+  const ordenavel: any = { order: vi.fn(() => ordenavel), range: vi.fn(() => Promise.resolve(result)) };
+  return { select: vi.fn(() => ({ eq: vi.fn(() => ordenavel) })) };
+};
 const chainSelectEqMaybeSingle = (result: { data: any; error: any }) => ({
   select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: vi.fn(() => Promise.resolve(result)) })) })),
 });
@@ -73,7 +74,7 @@ function setupHappyPath() {
     if (table === 'order_items') return chainSelectEq({ data: [{ id: 'i1', order_id: 'o1' }], error: null });
     if (table === 'order_installments') return chainSelectEq({ data: [{ id: 'p1', order_id: 'o1' }], error: null });
     if (table === 'ai_chats') return chainSelectEq({ data: [], error: null });
-    if (table === 'company_reps') return { select: vi.fn(() => ({ eq: vi.fn(() => ({ range: vi.fn(() => Promise.resolve({ data: [], error: null })) })) })) };
+    if (table === 'company_reps') return chainSelectEq({ data: [], error: null });
     throw new Error(`tabela inesperada: ${table}`);
   });
   fetchHolidaysMock.mockResolvedValue([{ name: 'Natal', date: '2026-12-25', type: 'nacional' }]);

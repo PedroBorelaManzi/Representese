@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { fetchAllRows } from './fetchAllRows';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -139,10 +140,14 @@ async function executarSyncGoogle(userId: string) {
       return { success: true, count: 0, message: 'Nenhum evento encontrado no seu Google Agenda (últimos 60 dias).' };
     }
 
-    const { data: allClients } = await supabase
-      .from('clients')
-      .select('id, name')
-      .eq('user_id', userId);
+    const { data: allClients } = await fetchAllRows((from, to) =>
+      supabase
+        .from('clients')
+        .select('id, name')
+        .eq('user_id', userId)
+        .order('id')
+        .range(from, to)
+    );
 
     // O que já existe aqui, pra gravar só o que é novo ou mudou (em blocos, em
     // vez de 1 requisição por evento — eram ~300 de uma vez a cada abertura).

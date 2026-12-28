@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import { FollowupLog } from './followupService';
 import type { ReportAnalytics } from './reportAnalytics';
 import { saveFile } from './saveFile';
+import { fetchAllRows } from './fetchAllRows';
 
 export interface ReportData {
   month: Date;
@@ -87,29 +88,45 @@ async function fetchReportData(
   const { start, end, startDateStr, endDateStr } = monthRange(year, month);
 
   const [clientsRes, ordersRes, appointmentsRes, followupsRes] = await Promise.all([
-    supabase
-      .from('clients')
-      .select('id, name, city, last_contact, status')
-      .eq('user_id', userId),
-    supabase
-      .from('orders')
-      .select('id, client_id, category, value, created_at, clients(name)')
-      .eq('user_id', userId)
-      .gte('created_at', start.toISOString())
-      .lte('created_at', end.toISOString()),
-    supabase
-      .from('appointments')
-      .select('id, title, date, time, clients(name)')
-      .eq('user_id', userId)
-      .gte('date', startDateStr)
-      .lte('date', endDateStr),
-    supabase
-      .from('client_followup_logs')
-      .select('contact_date, method, outcome, notes, next_followup, clients(name)')
-      .eq('user_id', userId)
-      .gte('contact_date', startDateStr)
-      .lte('contact_date', endDateStr)
-      .order('contact_date', { ascending: true }),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('clients')
+        .select('id, name, city, last_contact, status')
+        .eq('user_id', userId)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('orders')
+        .select('id, client_id, category, value, created_at, clients(name)')
+        .eq('user_id', userId)
+        .gte('created_at', start.toISOString())
+        .lte('created_at', end.toISOString())
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('appointments')
+        .select('id, title, date, time, clients(name)')
+        .eq('user_id', userId)
+        .gte('date', startDateStr)
+        .lte('date', endDateStr)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('client_followup_logs')
+        .select('contact_date, method, outcome, notes, next_followup, clients(name)')
+        .eq('user_id', userId)
+        .gte('contact_date', startDateStr)
+        .lte('contact_date', endDateStr)
+        .order('contact_date', { ascending: true })
+        .order('id')
+        .range(from, to)
+    ),
   ]);
 
   // Erro de query não pode virar relatório vazio silencioso — o usuário

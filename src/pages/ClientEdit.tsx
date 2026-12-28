@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { offlineCache, CacheKeys } from '../lib/offlineCache';
 import { syncQueue } from '../lib/syncQueue';
 import type { Client } from '../types';
+import { fetchAllRows } from '../lib/fetchAllRows';
 
 export default function ClientEdit() {
   const { id } = useParams();
@@ -42,11 +43,15 @@ export default function ClientEdit() {
 
   useEffect(() => {
     if (!user || !offlineCache.isOnline()) return;
-    supabase
-      .from('clients')
-      .select('network_name')
-      .eq('user_id', user.id)
-      .not('network_name', 'is', null)
+    fetchAllRows((from, to) =>
+      supabase
+        .from('clients')
+        .select('network_name')
+        .eq('user_id', user.id)
+        .not('network_name', 'is', null)
+        .order('id')
+        .range(from, to)
+    )
       .then(({ data }) => {
         const nomes = Array.from(new Set((data || []).map((r) => r.network_name).filter((n): n is string => !!n?.trim())));
         setExistingNetworks(nomes);

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { cn } from "../lib/utils";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 type SupportMessage = {
   id: string;
@@ -38,11 +39,15 @@ export function SupportChatWidget() {
       if (existing) {
         setConversationId(existing.id);
         setHasUnread(!!existing.unread_by_user);
-        const { data: msgs } = await supabase
-          .from("support_messages")
-          .select("id, conversation_id, sender_role, content, created_at")
-          .eq("conversation_id", existing.id)
-          .order("created_at", { ascending: true });
+        const { data: msgs } = await fetchAllRows((from, to) =>
+          supabase
+            .from("support_messages")
+            .select("id, conversation_id, sender_role, content, created_at")
+            .eq("conversation_id", existing.id)
+            .order("created_at", { ascending: true })
+            .order("id")
+            .range(from, to)
+        );
         setMessages(msgs || []);
       }
     } finally {

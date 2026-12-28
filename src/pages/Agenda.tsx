@@ -39,6 +39,7 @@ import { useSettings } from "../contexts/SettingsContext";
 import { useWeatherForecast } from "../hooks/useWeather";
 import { WeatherCitySelector } from "../components/WeatherCitySelector";
 import { WeatherIcon } from "../components/WeatherIcon";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 type Appointment = {
   id: string;
@@ -102,9 +103,17 @@ export default function Agenda() {
       
       const [tokenRes, clientsRes, eventsRes] = await Promise.all([
         supabase.from("user_google_tokens").select("id").eq("user_id", user.id).maybeSingle(),
-        supabase.from("clients").select("id, name, city, state, cnpj").eq("user_id", user.id).order("name"),
-        supabase.from("appointments").select("*").eq("user_id", user.id)
+        fetchAllRows((from, to) =>
+          supabase.from("clients").select("id, name, city, state, cnpj").eq("user_id", user.id).order("name").order("id").range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from("appointments").select("*").eq("user_id", user.id).order("id").range(from, to)
+        )
       ]);
+
+      // Falha em uma página não pode virar agenda vazia por cima do que está salvo no aparelho.
+      const firstError = clientsRes.error || eventsRes.error;
+      if (firstError) throw firstError;
 
       const isGoogleConnected = !!tokenRes.data;
       const clientsList = clientsRes.data || [];

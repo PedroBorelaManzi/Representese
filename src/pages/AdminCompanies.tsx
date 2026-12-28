@@ -21,6 +21,7 @@ import { useSettings } from "../contexts/SettingsContext";
 import { toast } from "sonner";
 import { Building2, Mail, Users, Loader2, AlertTriangle, HelpCircle, CheckCircle2, Copy } from "lucide-react";
 import { PageHeader } from "../components/ui";
+import { fetchAllRows, fetchAllRowsIn } from "../lib/fetchAllRows";
 
 const INTAKE_DOMAIN = "pedidos.representese.com";
 
@@ -82,10 +83,14 @@ function AdminCompaniesContent() {
   const { data: companies, isLoading: loadingCompanies } = useQuery({
     queryKey: ["admin-represented-companies"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("represented_companies")
-        .select("id, cnpj, name, nome_fantasia, city, state, intake_email_slug, drive_status, drive_folder_link, status, created_at, company_reps(user_id, category_name)")
-        .order("created_at", { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("represented_companies")
+          .select("id, cnpj, name, nome_fantasia, city, state, intake_email_slug, drive_status, drive_folder_link, status, created_at, company_reps(user_id, category_name)")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as unknown as CompanyRow[];
     },
@@ -99,11 +104,15 @@ function AdminCompaniesContent() {
   const { data: pending, isLoading: loadingPending } = useQuery({
     queryKey: ["admin-incoming-orders-pending"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("incoming_orders")
-        .select("id, company_id, source, status, extracted, matched_client_cnpj, raw_file_name, error_message, created_at")
-        .in("status", ["ambiguous", "no_match", "error"])
-        .order("created_at", { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("incoming_orders")
+          .select("id, company_id, source, status, extracted, matched_client_cnpj, raw_file_name, error_message, created_at")
+          .in("status", ["ambiguous", "no_match", "error"])
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as PendingRow[];
     },
@@ -126,12 +135,16 @@ function AdminCompaniesContent() {
   const { data: monthCounts } = useQuery({
     queryKey: ["admin-incoming-orders-month", monthStart],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("incoming_orders")
-        .select("company_id, status")
-        .eq("source", "email")
-        .gte("created_at", monthStart)
-        .limit(10000);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("incoming_orders")
+          .select("company_id, status")
+          .eq("source", "email")
+          .gte("created_at", monthStart)
+          .order("id")
+          .range(from, to),
+        { maxRows: 10000 }
+      );
       if (error) throw error;
       const map: Record<string, { total: number; imported: number }> = {};
       (data || []).forEach((r: { company_id: string; status: string }) => {
@@ -154,7 +167,9 @@ function AdminCompaniesContent() {
     queryKey: ["admin-rep-emails", allRepIds],
     queryFn: async () => {
       if (allRepIds.length === 0) return {} as Record<string, string>;
-      const { data } = await supabase.from("user_settings").select("user_id, email").in("user_id", allRepIds);
+      const { data } = await fetchAllRowsIn(allRepIds, (bloco, from, to) =>
+        supabase.from("user_settings").select("user_id, email").in("user_id", bloco).order("user_id").range(from, to)
+      );
       const map: Record<string, string> = {};
       (data || []).forEach((r: any) => { map[r.user_id] = r.email || r.user_id.slice(0, 8); });
       return map;

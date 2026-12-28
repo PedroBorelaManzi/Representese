@@ -12,6 +12,7 @@ import { saveOrderPdfLocal, shareOrderPdf, getOrderPdfLocalUri } from "./orderPd
 import { offlineCache, CacheKeys } from "./offlineCache";
 import type { OrderPricing } from "./orderBuilder";
 import type { Client, Order } from "../types";
+import { fetchAllRows } from "./fetchAllRows";
 
 const NETWORK_TIMEOUT_MS = 8000;
 
@@ -67,11 +68,15 @@ async function fromNetwork(orderId: string, sellerName?: string): Promise<OrderP
     .single();
   if (error || !order) return null;
 
-  const { data: items } = await supabase
-    .from("order_items")
-    .select("product_name, product_code, quantity, unit_value, discount_pct")
-    .eq("order_id", orderId)
-    .order("created_at");
+  const { data: items } = await fetchAllRows((from, to) =>
+    supabase
+      .from("order_items")
+      .select("product_name, product_code, quantity, unit_value, discount_pct")
+      .eq("order_id", orderId)
+      .order("created_at")
+      .order("id")
+      .range(from, to)
+  );
 
   const { data: cfg } = await supabase.from("user_settings").select("logo_url").eq("user_id", order.user_id).maybeSingle();
   const client = Array.isArray(order.client) ? order.client[0] : order.client;

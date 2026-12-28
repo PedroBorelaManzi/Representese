@@ -11,6 +11,7 @@ import { ClientProductOverridesModal } from "./ClientProductOverridesModal";
 import { chaveDoProduto } from "../lib/orderItems";
 import { EmptyState } from "./ui";
 import type { CatalogItem } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 const brl = (v: number | null | undefined) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v || 0);
@@ -41,11 +42,15 @@ export function CatalogoProdutos({ categoriaFiltro, categoriasDisponiveis }: Cat
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["product_catalog", user?.id],
     queryFn: async (): Promise<CatalogItem[]> => {
-      const { data, error } = await supabase
-        .from("product_catalog")
-        .select("*")
-        .eq("user_id", user!.id)
-        .order("name");
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("product_catalog")
+          .select("*")
+          .eq("user_id", user!.id)
+          .order("name")
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data as CatalogItem[]) || [];
     },
@@ -68,11 +73,15 @@ export function CatalogoProdutos({ categoriaFiltro, categoriasDisponiveis }: Cat
   const { data: overridesCountList = [] } = useQuery({
     queryKey: ["client_product_settings_counts", user?.id, categoriaFiltro],
     queryFn: async (): Promise<string[]> => {
-      const { data, error } = await supabase
-        .from("client_product_settings")
-        .select("product_key")
-        .eq("user_id", user!.id)
-        .eq("category", categoriaFiltro);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("client_product_settings")
+          .select("product_key")
+          .eq("user_id", user!.id)
+          .eq("category", categoriaFiltro)
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []).map((r: any) => r.product_key as string);
     },

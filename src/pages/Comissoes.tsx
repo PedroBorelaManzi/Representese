@@ -24,6 +24,7 @@ import { ExportCommissionsButton } from "../components/ExportCommissionsButton";
 import { computeCommissionRows, computeCommissionTotals, type MonthOrder } from "../lib/commissions";
 import { CommissionValue } from "../components/CommissionValue";
 import { HideableCommissionField } from "../components/HideableCommissionField";
+import { fetchAllRows, fetchAllRowsIn } from "../lib/fetchAllRows";
 
 const BRL = (n: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(n || 0);
@@ -107,20 +108,29 @@ export default function Comissoes() {
       const endPrevDate = endPrev.split("T")[0];
 
       const [curRes, prevRes] = await Promise.all([
-        supabase
-          .from("order_installments")
-          .select("due_date, value, order_id, orders!inner(category)")
-          .eq("user_id", user!.id)
-          .gte("due_date", startCurrentDate)
-          .lte("due_date", endCurrentDate),
-        supabase
-          .from("order_installments")
-          .select("due_date, value, order_id, orders!inner(category)")
-          .eq("user_id", user!.id)
-          .gte("due_date", startPrevDate)
-          .lte("due_date", endPrevDate),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("order_installments")
+            .select("due_date, value, order_id, orders!inner(category)")
+            .eq("user_id", user!.id)
+            .gte("due_date", startCurrentDate)
+            .lte("due_date", endCurrentDate)
+            .order("id")
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("order_installments")
+            .select("due_date, value, order_id, orders!inner(category)")
+            .eq("user_id", user!.id)
+            .gte("due_date", startPrevDate)
+            .lte("due_date", endPrevDate)
+            .order("id")
+            .range(from, to)
+        ),
       ]);
-      if (curRes.error) throw curRes.error;
+      const installmentsError = curRes.error || prevRes.error;
+      if (installmentsError) throw installmentsError;
 
       const allRows = [...(curRes.data || []), ...(prevRes.data || [])];
 
@@ -134,22 +144,36 @@ export default function Comissoes() {
 
       const blendPctPorPedido = new Map<string, number>();
       if (orderIdsPorProduto.length > 0) {
-        const [{ data: itemsData }, { data: overridesData }] = await Promise.all([
-          supabase
-            .from("order_items")
-            .select("order_id, category, product_key, total_value, client_id")
-            .in("order_id", orderIdsPorProduto),
+        const [itemsRes, overridesRes] = await Promise.all([
+          fetchAllRowsIn(orderIdsPorProduto, (bloco, from, to) =>
+            supabase
+              .from("order_items")
+              .select("order_id, category, product_key, total_value, client_id")
+              .in("order_id", bloco)
+              .order("id")
+              .range(from, to)
+          ),
           // Comissão por cliente+produto: sobrepõe o % do produto (nunca o
           // % fixo da empresa, que já não entra em jogo no modo "por
           // produto") só pra quem realmente configurou uma exceção — ver
           // ClientProductOverridesModal / aba Produtos.
-          supabase
-            .from("client_product_settings")
-            .select("client_id, category, product_key, commission_pct")
-            .eq("user_id", user!.id)
-            .in("category", categoriasPorProduto)
-            .not("commission_pct", "is", null),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("client_product_settings")
+              .select("client_id, category, product_key, commission_pct")
+              .eq("user_id", user!.id)
+              .in("category", categoriasPorProduto)
+              .not("commission_pct", "is", null)
+              .order("id")
+              .range(from, to)
+          ),
         ]);
+
+        // Sem os itens ou as exceções a comissão sairia com o % errado.
+        const detailsError = itemsRes.error || overridesRes.error;
+        if (detailsError) throw detailsError;
+        const itemsData = itemsRes.data;
+        const overridesData = overridesRes.data;
 
         const overrideMap = new Map<string, number>();
         (overridesData || []).forEach((o: any) => {

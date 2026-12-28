@@ -11,6 +11,7 @@ import { brl, dateBR } from "../lib/format";
 import { cn } from "../lib/utils";
 import NetworkAssignModal from "./NetworkAssignModal";
 import ManageNetworkModal from "./ManageNetworkModal";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 type Mode = "mes" | "ano" | "tudo";
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -39,10 +40,14 @@ export default function RedesView({ clients }: { clients: RedeClient[] }) {
     queryKey: ["clients", user?.id, "network-orders"],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("client_id, value, category, created_at")
-        .eq("user_id", user!.id);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("orders")
+          .select("client_id, value, category, created_at")
+          .eq("user_id", user!.id)
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as RedeOrder[];
     },

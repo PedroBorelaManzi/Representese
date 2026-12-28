@@ -7,6 +7,7 @@ import { Modal } from "./ui/Modal";
 import { SearchableClientPicker } from "./SearchableClientPicker";
 import { HideableCommissionField } from "./HideableCommissionField";
 import type { ClientProductSetting } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 interface ClientLite {
   id: string;
@@ -50,13 +51,17 @@ export function ClientProductOverridesModal({
   const { data: overrides = [], isLoading: loadingOverrides } = useQuery({
     queryKey: overridesKey,
     queryFn: async (): Promise<ClientProductSetting[]> => {
-      const { data, error } = await supabase
-        .from("client_product_settings")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("category", category)
-        .eq("product_key", productKey)
-        .order("created_at");
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("client_product_settings")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("category", category)
+          .eq("product_key", productKey)
+          .order("created_at")
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data as ClientProductSetting[]) || [];
     },
@@ -66,7 +71,9 @@ export function ClientProductOverridesModal({
   const { data: clients = [], isLoading: loadingClients } = useQuery({
     queryKey: ["client_product_settings_clients", userId],
     queryFn: async (): Promise<ClientLite[]> => {
-      const { data, error } = await supabase.from("clients").select("id, name, cnpj").eq("user_id", userId).order("name");
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase.from("clients").select("id, name, cnpj").eq("user_id", userId).order("name").order("id").range(from, to)
+      );
       if (error) throw error;
       return (data as ClientLite[]) || [];
     },

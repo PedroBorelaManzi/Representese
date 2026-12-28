@@ -30,6 +30,7 @@ import {
 import { CatalogoProdutos } from "../components/CatalogoProdutos";
 import { HideableCommissionField } from "../components/HideableCommissionField";
 import { useCommissionPrivacy } from "../contexts/CommissionPrivacyContext";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 const COLORS = [
   "#10b981", "#6366f1", "#f59e0b", "#ef4444",
@@ -84,11 +85,15 @@ export default function ProdutosPage() {
       if (!offlineCache.isOnline()) {
         return offlineCache.get<OrderItemRow[]>(CacheKeys.ORDER_ITEMS) || [];
       }
-      const { data, error } = await supabase
-        .from("order_items")
-        .select("product_key, product_name, category, client_id, quantity, unit_value, total_value, order_date, order_id")
-        .eq("user_id", user!.id)
-        .order("order_date", { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("order_items")
+          .select("product_key, product_name, category, client_id, quantity, unit_value, total_value, order_date, order_id")
+          .eq("user_id", user!.id)
+          .order("order_date", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       const linhas = (data || []) as OrderItemRow[];
       offlineCache.set(CacheKeys.ORDER_ITEMS, linhas);
@@ -109,7 +114,9 @@ export default function ProdutosPage() {
     queryKey: ["clients_names", user?.id],
     queryFn: async (): Promise<Record<string, string>> => {
       if (!offlineCache.isOnline()) return {};
-      const { data } = await supabase.from("clients").select("id, name").eq("user_id", user!.id);
+      const { data } = await fetchAllRows((from, to) =>
+        supabase.from("clients").select("id, name").eq("user_id", user!.id).order("id").range(from, to)
+      );
       const mapa: Record<string, string> = {};
       (data || []).forEach((c: any) => { mapa[c.id] = c.name; });
       return mapa;

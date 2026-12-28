@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
 import type { Order, OrderItem } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 interface OrderSplitPanelProps {
   order: Order;
@@ -126,10 +127,16 @@ export function OrderSplitPanel({ order, items, userId, onCancel, onDone }: Orde
       // sobraram — fonte única de verdade, sem risco de deriva de
       // arredondamento. O UPDATE na coluna `value` já dispara o trigger que
       // recalcula as parcelas sozinho.
-      const { data: somaRestante } = await supabase
-        .from("order_items")
-        .select("total_value")
-        .eq("order_id", order.id);
+      const { data: somaRestante, error: errSoma } = await fetchAllRows((from, to) =>
+        supabase
+          .from("order_items")
+          .select("total_value")
+          .eq("order_id", order.id)
+          .order("id")
+          .range(from, to)
+      );
+      // Sem os itens a soma daria zero: não grava por cima do valor certo.
+      if (errSoma) throw new Error("Erro ao atualizar o valor do pedido original: " + errSoma.message);
       const novoValor = (somaRestante || []).reduce((sum, r: any) => sum + (Number(r.total_value) || 0), 0);
 
       const { error: errUpdate } = await supabase.from("orders").update({ value: novoValor }).eq("id", order.id);

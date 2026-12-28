@@ -52,6 +52,7 @@ import { queuePendingFileUpload } from "../lib/pendingFileUploads";
 import { Capacitor } from "@capacitor/core";
 
 import { toTitleCase } from "../lib/utils";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 function cn(...classes: (string | boolean | undefined)[]) {
   return classes.filter(Boolean).join(" ");
@@ -210,21 +211,29 @@ export default function ClientDetails() {
       setClient(clientData as Client);
       setNotes(clientData.notes || "");
 
-      const { data: ordersData } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('client_id', id)
-        .order('created_at', { ascending: false });
+      const { data: ordersData } = await fetchAllRows((from, to) =>
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('client_id', id)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to)
+      );
 
       setFiles((ordersData as Order[]) || []);
 
       // As representadas do usuário vêm de todos os pedidos dele, não só deste
       // cliente: senão a lista de empresas some quando o cliente ainda não tem
       // pedido daquela fábrica — e a IA fica sem referência para reconhecê-la.
-      const { data: catRows } = await supabase
-        .from('orders')
-        .select('category')
-        .eq('user_id', user?.id);
+      const { data: catRows } = await fetchAllRows((from, to) =>
+        supabase
+          .from('orders')
+          .select('category')
+          .eq('user_id', user?.id)
+          .order('id')
+          .range(from, to)
+      );
       setUserCategories(
         Array.from(new Set((catRows || []).map(r => r.category).filter(Boolean) as string[]))
       );

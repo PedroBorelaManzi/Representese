@@ -21,6 +21,7 @@ import {
   type MatchStatus,
   type PickedBy,
 } from "../lib/reportImporter";
+import { fetchAllRowsIn } from "../lib/fetchAllRows";
 
 interface ClientLite { id: string; name: string; cnpj?: string | null; city?: string; created_at?: string | null }
 
@@ -322,7 +323,9 @@ export default function ImportReportModal({ open, onClose, userId, clients, cate
       const perClient = new Map<string, number>();
       orders.forEach(o => perClient.set(o.client_id, (perClient.get(o.client_id) || 0) + Number(o.value || 0)));
       const ids = Array.from(perClient.keys());
-      const { data: currents } = await supabase.from("clients").select("id, faturamento").in("id", ids);
+      const { data: currents } = await fetchAllRowsIn(ids, (bloco, from, to) =>
+        supabase.from("clients").select("id, faturamento").in("id", bloco).order("id").range(from, to)
+      );
       await Promise.all(
         (currents || []).map(c => {
           const fat = { ...(c.faturamento || {}) };

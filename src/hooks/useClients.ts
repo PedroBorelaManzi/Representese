@@ -6,6 +6,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { computeClientAlerts, clientGroupKey, OrderLike, DismissalLike } from '../lib/clientAlerts';
 import { offlineCache, CacheKeys } from '../lib/offlineCache';
 import { Client, Alert } from '../types';
+import { fetchAllRows } from '../lib/fetchAllRows';
 
 export function useClients() {
   const { user } = useAuth();
@@ -42,24 +43,39 @@ export function useClients() {
       // então esse round-trip inteiro é dispensável nesse caso.
       let validIds: Set<string> | null = null;
       if (cachedClients.length > 0) {
-        const { data: allIdsData, error: idsError } = await supabase
-          .from('clients')
-          .select('id')
-          .eq('user_id', user.id);
+        const { data: allIdsData, error: idsError } = await fetchAllRows((from, to) =>
+          supabase
+            .from('clients')
+            .select('id, updated_at')
+            .eq('user_id', user.id)
+            .order('id')
+            .range(from, to)
+        );
 
         if (idsError) throw idsError;
         validIds = new Set(allIdsData.map(r => r.id));
+
+        // O cache salvo antes da paginação parava em 1000 clientes, e o delta
+        // abaixo só traz quem mudou depois: os que ficaram de fora nunca
+        // chegariam. Falta alguém mais antigo que o delta? Busca a carteira toda.
+        const emCache = new Set(cachedClients.map(c => c.id));
+        const faltando = allIdsData.some(r => !emCache.has(r.id) && !(r.updated_at > maxUpdatedAt));
+        if (faltando) maxUpdatedAt = '1970-01-01T00:00:00.000Z';
       }
 
       // 3. Fetch ONLY clients modified AFTER the maxUpdatedAt (delta, para economizar banda)
-      const { data: newOrUpdatedClients, error } = await supabase
-        .from('clients')
-        .select(`
-          id, name, nome_fantasia, cnpj, city, address, status, last_contact, created_at, updated_at, lat, lng, phone, email, network_name
-        `)
-        .eq('user_id', user.id)
-        .gt('updated_at', maxUpdatedAt)
-        .order('name', { ascending: true });
+      const { data: newOrUpdatedClients, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from('clients')
+          .select(`
+            id, name, nome_fantasia, cnpj, city, address, status, last_contact, created_at, updated_at, lat, lng, phone, email, network_name
+          `)
+          .eq('user_id', user.id)
+          .gt('updated_at', maxUpdatedAt)
+          .order('name', { ascending: true })
+          .order('id')
+          .range(from, to)
+      );
 
       if (error) throw error;
 
@@ -88,10 +104,14 @@ export function useClients() {
     queryFn: async () => {
       if (!user) return [] as OrderLike[];
       if (!offlineCache.isOnline()) return queryClient.getQueryData<OrderLike[]>(['clients', user.id, 'orders']) || [];
-      const { data, error } = await supabase
-        .from('orders')
-        .select('client_id, file_name, created_at, category, file_path')
-        .eq('user_id', user.id);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from('orders')
+          .select('client_id, file_name, created_at, category, file_path')
+          .eq('user_id', user.id)
+          .order('id')
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as OrderLike[];
     },
@@ -105,10 +125,14 @@ export function useClients() {
     queryFn: async () => {
       if (!user) return [] as DismissalLike[];
       if (!offlineCache.isOnline()) return queryClient.getQueryData<DismissalLike[]>(['clients', user.id, 'alert_dismissals']) || [];
-      const { data, error } = await supabase
-        .from('alert_dismissals')
-        .select('client_name_key, company, last_order_at')
-        .eq('user_id', user.id);
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from('alert_dismissals')
+          .select('client_name_key, company, last_order_at')
+          .eq('user_id', user.id)
+          .order('id')
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []).map(d => ({
         clientNameKey: d.client_name_key,

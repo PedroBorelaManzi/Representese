@@ -27,6 +27,7 @@ import {
 } from '../src/lib/orderExtractionCore.js';
 import { ajustarFaturamento } from '../src/lib/faturamento.js';
 import { salvarItensDoPedido } from '../src/lib/orderItems.js';
+import { fetchAllRows } from '../src/lib/fetchAllRows.js';
 
 /**
  * Backend do link de "enviar pedido" (colaborador sem login na conta real —
@@ -224,11 +225,15 @@ async function handleVerify(req: express.Request, res: express.Response, payload
   // notas ou outro dado sensível), pra o colaborador poder escolher da lista
   // quando a leitura automática não acha ou erra o cliente, em vez de só
   // poder digitar um nome novo às cegas.
-  const { data: clientRows } = await supabase
-    .from('clients')
-    .select('id, name, cnpj')
-    .eq('user_id', link.user_id)
-    .order('name');
+  const { data: clientRows } = await fetchAllRows((from, to) =>
+    supabase
+      .from('clients')
+      .select('id, name, cnpj')
+      .eq('user_id', link.user_id)
+      .order('name')
+      .order('id')
+      .range(from, to)
+  );
   const clients = (clientRows || []).map((c) => ({ id: c.id, name: c.name, cnpj: c.cnpj || undefined }));
 
   const sessionToken = signSession({ linkId: link.id, ownerId: link.user_id, sessionEpoch: link.session_epoch }, getSessionSecret());
@@ -267,10 +272,14 @@ async function handleParse(req: express.Request, res: express.Response, payload:
   // mandando os nomes já cadastrados no prompt, a IA devolve o comprador na
   // grafia exata do cadastro, e aí o match exato lá embaixo acerta em vez de
   // cair sempre em "cliente novo" por uma diferença de abreviação.
-  const { data: clientsRows } = await session.supabase
-    .from('clients')
-    .select('id, name, cnpj')
-    .eq('user_id', session.ownerId);
+  const { data: clientsRows } = await fetchAllRows((from, to) =>
+    session.supabase
+      .from('clients')
+      .select('id, name, cnpj')
+      .eq('user_id', session.ownerId)
+      .order('id')
+      .range(from, to)
+  );
   const nomesDeClientes: string[] = (clientsRows || []).map((c: any) => c.name).filter(Boolean);
 
   const localCnpj = extractCNPJLocally(extractedText);
@@ -502,11 +511,15 @@ async function handleSessionData(req: express.Request, res: express.Response) {
   if (!session) return;
 
   const { data: settings } = await session.supabase.from('user_settings').select('categories').eq('user_id', session.ownerId).maybeSingle();
-  const { data: clientRows } = await session.supabase
-    .from('clients')
-    .select('id, name, cnpj')
-    .eq('user_id', session.ownerId)
-    .order('name');
+  const { data: clientRows } = await fetchAllRows((from, to) =>
+    session.supabase
+      .from('clients')
+      .select('id, name, cnpj')
+      .eq('user_id', session.ownerId)
+      .order('name')
+      .order('id')
+      .range(from, to)
+  );
   const clients = (clientRows || []).map((c) => ({ id: c.id, name: c.name, cnpj: c.cnpj || undefined }));
 
   return res.status(200).json({ categories: settings?.categories || [], clients });

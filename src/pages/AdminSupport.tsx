@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useIsSupportAdmin } from "../hooks/useIsSupportAdmin";
 import { PageHeader } from "../components/ui";
 import { cn } from "../lib/utils";
+import { fetchAllRows, fetchAllRowsIn } from "../lib/fetchAllRows";
 
 type ConversationRow = {
   id: string;
@@ -38,18 +39,26 @@ export default function AdminSupport() {
 
   const loadConversations = useCallback(async () => {
     setLoadingList(true);
-    const { data: convs } = await supabase
-      .from("support_conversations")
-      .select("id, user_id, status, unread_by_admin, last_message_at")
-      .order("last_message_at", { ascending: false });
+    const { data: convs } = await fetchAllRows((from, to) =>
+      supabase
+        .from("support_conversations")
+        .select("id, user_id, status, unread_by_admin, last_message_at")
+        .order("last_message_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    );
 
     const list = convs || [];
     if (list.length > 0) {
       const userIds = Array.from(new Set(list.map((c) => c.user_id)));
-      const { data: settingsRows } = await supabase
-        .from("user_settings")
-        .select("user_id, email")
-        .in("user_id", userIds);
+      const { data: settingsRows } = await fetchAllRowsIn(userIds, (bloco, from, to) =>
+        supabase
+          .from("user_settings")
+          .select("user_id, email")
+          .in("user_id", bloco)
+          .order("user_id")
+          .range(from, to)
+      );
       const emailByUser = new Map((settingsRows || []).map((s) => [s.user_id, s.email]));
       setConversations(list.map((c) => ({ ...c, email: emailByUser.get(c.user_id) || c.user_id })));
     } else {
@@ -64,11 +73,15 @@ export default function AdminSupport() {
 
   const openConversation = async (id: string) => {
     setSelectedId(id);
-    const { data: msgs } = await supabase
-      .from("support_messages")
-      .select("id, conversation_id, sender_role, content, created_at")
-      .eq("conversation_id", id)
-      .order("created_at", { ascending: true });
+    const { data: msgs } = await fetchAllRows((from, to) =>
+      supabase
+        .from("support_messages")
+        .select("id, conversation_id, sender_role, content, created_at")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+    );
     setMessages(msgs || []);
     await supabase.from("support_conversations").update({ unread_by_admin: false }).eq("id", id);
     setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unread_by_admin: false } : c)));
