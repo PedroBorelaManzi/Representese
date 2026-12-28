@@ -155,12 +155,13 @@ export async function getHighPrecisionCoordinates(
  *
  * 0. Cache (memória + localStorage 7 dias)
  * 1. Nominatim estruturado — logradouro + número + cidade + estado
- * 2. CEP (Nominatim e depois BrasilAPI) — só CEP de rua: os terminados em 000
- *    valem para a cidade inteira e dariam o centro
+ * 2. Nominatim por CEP — só CEP de rua: os terminados em 000 valem para a
+ *    cidade inteira e dariam o centro
  * 3. Gemini com contexto rico — usa conhecimento de treinamento sobre a empresa
  * 4. OpenCage — geocodificador profissional, free até 2.500 req/dia
  * 5. Nominatim por nome da empresa + cidade
- * 6. Nominatim só pela cidade — mínimo aceitável
+ * 6. CEP na BrasilAPI — quase sempre o centro da cidade
+ * 7. Nominatim só pela cidade — mínimo aceitável
  */
 export async function geocodeAddress(
   address: string,
@@ -224,9 +225,7 @@ export async function geocodeAddress(
 
     const cep = extra?.cep;
     if (cep?.length === 8 && !cep.endsWith("000")) {
-      coords =
-        (await attemptNominatim({ postalcode: cep, country: "Brazil" })) ||
-        (await attempt(() => cepSearch(cep, city)));
+      coords = await attemptNominatim({ postalcode: cep, country: "Brazil" });
       if (coords) return coords;
     }
 
@@ -265,6 +264,13 @@ export async function geocodeAddress(
       for (const name of names) {
         if (!name) continue;
         coords = await attemptNominatim({ q: `${name} ${city} ${state || ""} Brasil` });
+        if (coords) return coords;
+      }
+
+      // Só aqui no fim: a BrasilAPI costuma repetir o centro da cidade para
+      // todos os CEPs dela, e antes esconderia as fontes mais precisas.
+      if (cep?.length === 8) {
+        coords = await attempt(() => cepSearch(cep, city));
         if (coords) return coords;
       }
 

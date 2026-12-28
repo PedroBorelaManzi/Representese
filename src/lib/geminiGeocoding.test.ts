@@ -123,4 +123,15 @@ describe('validação do resultado', () => {
     const r = await geocodeAddress('Rua A, Limoeiro', undefined, undefined, { ...extra, cep: '55700123' });
     expect(r.coords).toEqual({ lat: -7.87, lng: -35.45 });
   });
+
+  it('o nome da empresa no mapa vale mais que o CEP da BrasilAPI', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('/cep/v2/')) {
+        return ok({ city: 'Limoeiro', location: { coordinates: { latitude: '-7.87', longitude: '-35.45' } } });
+      }
+      return ok(url.includes('q=Mercado') ? limoeiro : []);
+    });
+    const r = await geocodeAddress('Rua A, Limoeiro', 'Mercado X', undefined, { ...extra, cep: '55700123' });
+    expect(r.coords).toEqual({ lat: -7.8666, lng: -35.4424 });
+  });
 });
