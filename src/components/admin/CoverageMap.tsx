@@ -8,6 +8,7 @@ import 'react-leaflet-cluster/dist/assets/MarkerCluster.css';
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css';
 import { supabase } from '../../lib/supabase';
 import { isHiddenAdminAccount } from '../../lib/adminHiddenAccounts';
+import { EncerrarMapaComSeguranca } from '../../lib/leafletLifecycle';
 
 /* Mapa de cobertura — todos os representantes com localização num só lugar,
  * pra ver de bate-pronto onde a rede está e onde tem buraco. Lê a mesma RPC
@@ -108,6 +109,7 @@ export default function CoverageMap() {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <EncerrarMapaComSeguranca />
           <AjustarLimites pontos={pontos} />
           <MarkerClusterGroup chunkedLoading>
             {comLocal.map((r) => (
