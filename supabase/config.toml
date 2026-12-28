@@ -22,3 +22,8 @@ entrypoint = "./functions/google-calendar-proxy/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/google-calendar-proxy/*.html" ]
+
+[functions.error-alert]
+# Chamada só pelo pg_cron, autenticada por x-internal-token dentro da função.
+enabled = true
+verify_jwt = false
