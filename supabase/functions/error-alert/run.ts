@@ -98,6 +98,7 @@ export async function enviarEmail(
   amb: Pick<Ambiente, 'fetch' | 'resendKey' | 'de' | 'para'>,
 ): Promise<Envio> {
   if (!amb.resendKey) return { ok: false, erro: 'RESEND_API_KEY ausente' }
+  if (!amb.para) return { ok: false, erro: 'ALERT_TO ausente' }
   try {
     const res = await amb.fetch('https://api.resend.com/emails', {
       method: 'POST',

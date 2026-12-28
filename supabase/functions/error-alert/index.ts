@@ -19,7 +19,8 @@ function constantTimeEquals(a: string, b: string): boolean {
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-const ALERT_TO = 'pedroborelamanzi@gmail.com'
+// Endereço de quem recebe o alerta: secret ALERT_TO, definido no painel do Supabase.
+const ALERT_TO = (Deno.env.get('ALERT_TO') || '').trim()
 const ALERT_FROM = 'Representese <suporte@representese.com>'
 const STATE_KEY = 'error_alert_state' // em internal_config; nunca tocar em cron_token
 const MAX_REGISTROS = 1000 // teto do Supabase por consulta
