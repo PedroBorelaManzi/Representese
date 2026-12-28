@@ -241,7 +241,8 @@ ou null`;
         if (city) {
           const resultCity = (result.components?.city || result.components?.town || result.components?.municipality || "").toLowerCase();
           const expectedCity = city.toLowerCase();
-          if (resultCity && !resultCity.includes(expectedCity) && !expectedCity.includes(resultCity)) {
+          // Sem cidade na resposta = só achou o estado ou o país (centro do Brasil).
+          if (!resultCity || (!resultCity.includes(expectedCity) && !expectedCity.includes(resultCity))) {
             return res.status(200).json(null);
           }
         }
