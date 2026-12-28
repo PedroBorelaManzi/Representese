@@ -17,6 +17,7 @@ import { useConfirm } from '../components/ui';
 import UserDossier from '../components/admin/UserDossier';
 import { isHiddenAdminAccount } from '../lib/adminHiddenAccounts';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { fetchAllRows, fetchAllRowsIn } from '../lib/fetchAllRows';
 
 // Leaflet só carrega quando a aba Cobertura é aberta.
 const CoverageMap = lazy(() => import('../components/admin/CoverageMap'));
@@ -115,11 +116,15 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
     queryKey: ['admin_analytics_v2'],
     queryFn: async () => {
       // 1. Busca os últimos 5000 eventos (limite razoável para client-side aggregation)
-      const { data: eventsData, error: eventsError } = await supabase
-        .from('user_events')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(5000);
+      const { data: eventsData, error: eventsError } = await fetchAllRows((from, to) =>
+        supabase
+          .from('user_events')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+        { maxRows: 5000 }
+      );
 
       if (eventsError) throw eventsError;
       
@@ -133,10 +138,14 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
       let emailMap = new Map<string, string>();
       let adminIds = new Set<string>();
       if (userIds.length > 0) {
-        const { data: settingsData } = await supabase
-          .from('user_settings')
-          .select('user_id, email, is_admin')
-          .in('user_id', userIds);
+        const { data: settingsData } = await fetchAllRowsIn(userIds, (bloco, from, to) =>
+          supabase
+            .from('user_settings')
+            .select('user_id, email, is_admin')
+            .in('user_id', bloco)
+            .order('user_id')
+            .range(from, to)
+        );
           
         if (settingsData) {
           settingsData.forEach(s => {
@@ -224,11 +233,15 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
   const { data: landingData, isLoading: isLoadingLanding } = useQuery({
     queryKey: ['admin_analytics_landing'],
     queryFn: async () => {
-      const { data: eventsData, error } = await supabase
-        .from('landing_events')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(10000);
+      const { data: eventsData, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from('landing_events')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+        { maxRows: 10000 }
+      );
 
       if (error) throw error;
       const events = eventsData || [];
@@ -272,8 +285,12 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
       // reflete se o usuário realmente pagou. A fonte de verdade da assinatura é
       // user_entitlements, atualizada pelo webhook do Asaas em cada pagamento.
       const [{ data: leads, error: leadsError }, { data: entitlements, error: entError }] = await Promise.all([
-        supabase.from('user_settings').select('user_id, email, phone, created_at, is_admin, billing_cep, billing_street, billing_number, billing_complement, billing_neighborhood, billing_city, billing_state, segments, segment_other').order('created_at', { ascending: false }),
-        supabase.from('user_entitlements').select('user_id, subscription_status, plan_id'),
+        fetchAllRows((from, to) =>
+          supabase.from('user_settings').select('user_id, email, phone, created_at, is_admin, billing_cep, billing_street, billing_number, billing_complement, billing_neighborhood, billing_city, billing_state, segments, segment_other').order('created_at', { ascending: false }).order('user_id').range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from('user_entitlements').select('user_id, subscription_status, plan_id').order('user_id').range(from, to)
+        ),
       ]);
       if (leadsError) throw leadsError;
       if (entError) throw entError;
@@ -292,10 +309,14 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
   const { data: rawLeadsData, isLoading: isLoadingRawLeads, refetch: refetchRawLeads, isFetching: isFetchingRawLeads } = useQuery({
     queryKey: ['admin_raw_leads'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('leads')
-        .select('id, name, email, phone, company, created_at')
-        .order('created_at', { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from('leads')
+          .select('id, name, email, phone, company, created_at')
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to)
+      );
       if (error) throw error;
       return data;
     },
@@ -309,8 +330,12 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
     queryKey: ['admin_user_management'],
     queryFn: async () => {
       const [{ data: profiles, error: profilesError }, { data: entitlements, error: entError }, { data: overview }] = await Promise.all([
-        supabase.from('user_settings').select('user_id, email, created_at, is_admin'),
-        supabase.from('user_entitlements').select('user_id, subscription_status, plan_id, current_period_end, billing_cycle'),
+        fetchAllRows((from, to) =>
+          supabase.from('user_settings').select('user_id, email, created_at, is_admin').order('user_id').range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from('user_entitlements').select('user_id, subscription_status, plan_id, current_period_end, billing_cycle').order('user_id').range(from, to)
+        ),
         // Nome, etapa do funil e origem vêm da mesma função da Ficha Completa. Se ela falhar a tabela
         // continua funcionando, só sem essas três colunas.
         supabase.rpc('admin_user_overview'),
@@ -327,12 +352,17 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
       // cliente e fica desatualizado pra quem mantém sessão persistida (o app
       // não passa por login de novo a cada abertura). Janela de 30 dias.
       const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const { data: events, error: eventsError } = await supabase
-        .from('user_events')
-        .select('user_id, created_at')
-        .eq('event_type', 'page_view')
-        .gte('created_at', thirtyDaysAgo)
-        .limit(50000);
+      const { data: events, error: eventsError } = await fetchAllRows((from, to) =>
+        supabase
+          .from('user_events')
+          .select('user_id, created_at')
+          .eq('event_type', 'page_view')
+          .gte('created_at', thirtyDaysAgo)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+        { maxRows: 50000 }
+      );
       if (eventsError) throw eventsError;
 
       const accessCountByUser = new Map<string, number>();
@@ -346,13 +376,17 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
       // Última localização de cada usuário, pra listar de cara na tabela sem
       // precisar abrir o detalhe um por um. Vem dos mesmos eventos session_open
       // usados no modal de detalhe (cidade/estado/país resolvidos pela Vercel).
-      const { data: sessionEvents, error: sessionsError } = await supabase
-        .from('user_events')
-        .select('user_id, metadata, created_at')
-        .eq('event_type', 'session_open')
-        .gte('created_at', thirtyDaysAgo)
-        .order('created_at', { ascending: false })
-        .limit(20000);
+      const { data: sessionEvents, error: sessionsError } = await fetchAllRows((from, to) =>
+        supabase
+          .from('user_events')
+          .select('user_id, metadata, created_at')
+          .eq('event_type', 'session_open')
+          .gte('created_at', thirtyDaysAgo)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+        { maxRows: 20000 }
+      );
       if (sessionsError) throw sessionsError;
 
       const lastLocationByUser = new Map<string, string>();

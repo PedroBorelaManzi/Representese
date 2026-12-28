@@ -14,6 +14,7 @@ import { fetchHolidays } from "./holidayService";
 import { getCachedUriSePresente, getCachedFileUri } from "./fileCache";
 import { listAllPaths, BUCKET as USER_FILES_BUCKET } from "./storageList";
 import { queryClient } from "./queryClient";
+import { fetchAllRows } from "./fetchAllRows";
 import { saveOffline, OfflineKeys } from "./offlineStore";
 import { fetchReportAnalytics } from "./reportAnalytics";
 import type { Client, Order, Appointment } from "../types";
@@ -24,8 +25,6 @@ const CLIENT_VAULT_BUCKET = "client_vault";
  *  sincronização trocá-los): o app funciona como "música baixada" — quem passa
  *  semanas sem internet continua vendo tudo da última vez que sincronizou. */
 const SYNC_TTL_MS = 5 * 365 * 24 * 60 * 60 * 1000;
-/** O Supabase devolve no máximo 1000 linhas por consulta — acima disso é preciso paginar. */
-const PAGE_SIZE = 1000;
 const TABLE_TIMEOUT_MS = 60_000;
 const FILE_TIMEOUT_MS = 180_000;
 const FILE_CONCURRENCY = 3;
@@ -42,19 +41,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
-/** Lê a tabela inteira, página a página (ordenada por id pra a paginação ser estável). */
-async function fetchAllRows<T>(
-  build: (from: number, to: number) => PromiseLike<{ data: any; error: any }>
-): Promise<T[]> {
-  const all: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await withTimeout(Promise.resolve(build(from, from + PAGE_SIZE - 1)), TABLE_TIMEOUT_MS, "tabela");
-    if (error) throw error;
-    const rows = (data || []) as T[];
-    all.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-  }
-  return all;
+/** Lê a tabela inteira ou lança: aqui cada etapa é isolada por um catch. */
+async function fetchTable<T>(build: Parameters<typeof fetchAllRows<T>>[0]): Promise<T[]> {
+  const { data, error } = await fetchAllRows<T>(build, { timeoutMs: TABLE_TIMEOUT_MS });
+  if (error || !data) throw error;
+  return data;
 }
 
 export interface FullSyncProgress {
@@ -82,7 +73,7 @@ async function syncUserSettings(userId: string): Promise<void> {
 }
 
 async function syncClients(userId: string): Promise<Client[]> {
-  const clients = await fetchAllRows<Client>((f, t) =>
+  const clients = await fetchTable<Client>((f, t) =>
     supabase.from("clients").select("*").eq("user_id", userId).order("id").range(f, t)
   );
   offlineCache.set(CacheKeys.CLIENTS, clients, SYNC_TTL_MS);
@@ -90,14 +81,14 @@ async function syncClients(userId: string): Promise<Client[]> {
 }
 
 async function syncAppointments(userId: string): Promise<void> {
-  const appointments = await fetchAllRows<Appointment>((f, t) =>
+  const appointments = await fetchTable<Appointment>((f, t) =>
     supabase.from("appointments").select("*").eq("user_id", userId).order("id").range(f, t)
   );
   offlineCache.set(CacheKeys.APPOINTMENTS, appointments, SYNC_TTL_MS);
 }
 
 async function syncOrders(userId: string): Promise<Order[]> {
-  const orders = await fetchAllRows<Order>((f, t) =>
+  const orders = await fetchTable<Order>((f, t) =>
     supabase.from("orders").select("*").eq("user_id", userId).order("id").range(f, t)
   );
   offlineCache.set(CacheKeys.ORDERS, orders, SYNC_TTL_MS);
@@ -107,8 +98,8 @@ async function syncOrders(userId: string): Promise<Order[]> {
 /** Produtos e parcelas de cada pedido — o detalhe do pedido abre offline com eles. */
 async function syncOrderDetails(userId: string): Promise<void> {
   const [items, installments] = await Promise.all([
-    fetchAllRows<any>((f, t) => supabase.from("order_items").select("*").eq("user_id", userId).order("id").range(f, t)),
-    fetchAllRows<any>((f, t) => supabase.from("order_installments").select("*").eq("user_id", userId).order("id").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("order_items").select("*").eq("user_id", userId).order("id").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("order_installments").select("*").eq("user_id", userId).order("id").range(f, t)),
   ]);
   offlineCache.set(CacheKeys.ALL_ORDER_ITEMS, items, SYNC_TTL_MS);
   offlineCache.set(CacheKeys.ALL_ORDER_INSTALLMENTS, installments, SYNC_TTL_MS);
@@ -152,10 +143,10 @@ async function syncOrderPdfs(orders: Order[], clients: Client[]): Promise<void> 
  */
 async function syncExtras(userId: string): Promise<void> {
   const [catalog, overrides, notes, dismissals] = await Promise.all([
-    fetchAllRows<any>((f, t) => supabase.from("product_catalog").select("*").eq("user_id", userId).order("name").range(f, t)),
-    fetchAllRows<any>((f, t) => supabase.from("client_product_settings").select("product_key, category").eq("user_id", userId).order("id").range(f, t)),
-    fetchAllRows<any>((f, t) => supabase.from("daily_notes").select("date, content").eq("user_id", userId).order("date").range(f, t)),
-    fetchAllRows<any>((f, t) => supabase.from("alert_dismissals").select("client_name_key, company, last_order_at").eq("user_id", userId).order("client_name_key").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("product_catalog").select("*").eq("user_id", userId).order("name").order("id").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("client_product_settings").select("product_key, category").eq("user_id", userId).order("id").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("daily_notes").select("date, content").eq("user_id", userId).order("date").range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("alert_dismissals").select("client_name_key, company, last_order_at").eq("user_id", userId).order("client_name_key").order("id").range(f, t)),
   ]);
 
   queryClient.setQueryData(["product_catalog", userId], catalog);
@@ -186,10 +177,10 @@ async function syncExtras(userId: string): Promise<void> {
  */
 async function syncOfflineExtras(userId: string, orders: Order[], clients: Client[]): Promise<void> {
   const [chats, reps] = await Promise.all([
-    fetchAllRows<any>((f, t) =>
-      supabase.from("ai_chats").select("id, role, content, created_at").eq("user_id", userId).order("created_at", { ascending: true }).range(f, t)
+    fetchTable<any>((f, t) =>
+      supabase.from("ai_chats").select("id, role, content, created_at").eq("user_id", userId).order("created_at", { ascending: true }).order("id").range(f, t)
     ),
-    fetchAllRows<any>((f, t) => supabase.from("company_reps").select("category_name").eq("user_id", userId).range(f, t)),
+    fetchTable<any>((f, t) => supabase.from("company_reps").select("category_name").eq("user_id", userId).order("id").range(f, t)),
   ]);
   await saveOffline(OfflineKeys.aiChats(userId), chats);
   await saveOffline(OfflineKeys.companyReps(userId), reps);

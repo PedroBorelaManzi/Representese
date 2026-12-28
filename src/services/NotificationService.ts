@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import { computeClientAlerts, OrderLike, DismissalLike, ClientRef, AlertLike } from '../lib/clientAlerts';
+import { fetchAllRows } from '../lib/fetchAllRows';
 
 export type NotificationType =
   | 'appointment_reminder'
@@ -122,23 +123,35 @@ export class NotificationService {
         .eq('user_id', userId)
         .maybeSingle();
 
-      const { data: clients } = await supabase
-        .from('clients')
-        .select('id, name, network_name')
-        .eq('user_id', userId)
-        .eq('status', 'Ativo');
+      const { data: clients } = await fetchAllRows((from, to) =>
+        supabase
+          .from('clients')
+          .select('id, name, network_name')
+          .eq('user_id', userId)
+          .eq('status', 'Ativo')
+          .order('id')
+          .range(from, to)
+      );
 
       if (!clients || clients.length === 0) return;
 
-      const { data: orders } = await supabase
-        .from('orders')
-        .select('client_id, file_name, created_at, category, file_path')
-        .eq('user_id', userId);
+      const { data: orders } = await fetchAllRows((from, to) =>
+        supabase
+          .from('orders')
+          .select('client_id, file_name, created_at, category, file_path')
+          .eq('user_id', userId)
+          .order('id')
+          .range(from, to)
+      );
 
-      const { data: dismissalsRaw } = await supabase
-        .from('alert_dismissals')
-        .select('client_name_key, company, last_order_at')
-        .eq('user_id', userId);
+      const { data: dismissalsRaw } = await fetchAllRows((from, to) =>
+        supabase
+          .from('alert_dismissals')
+          .select('client_name_key, company, last_order_at')
+          .eq('user_id', userId)
+          .order('id')
+          .range(from, to)
+      );
 
       const dismissals: DismissalLike[] = (dismissalsRaw || []).map(d => ({
         clientNameKey: d.client_name_key,
@@ -203,17 +216,25 @@ export class NotificationService {
       if (nextMonday.getDay() === 0) nextMonday.setDate(nextMonday.getDate() + 1);
       nextMonday.setHours(9, 0, 0, 0);
 
-      const { data: clients } = await supabase
-        .from('clients')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('status', 'Ativo');
+      const { data: clients } = await fetchAllRows((from, to) =>
+        supabase
+          .from('clients')
+          .select('id')
+          .eq('user_id', userId)
+          .eq('status', 'Ativo')
+          .order('id')
+          .range(from, to)
+      );
 
-      const { data: orders } = await supabase
-        .from('orders')
-        .select('id, value')
-        .eq('user_id', userId)
-        .gte('created_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
+      const { data: orders } = await fetchAllRows((from, to) =>
+        supabase
+          .from('orders')
+          .select('id, value')
+          .eq('user_id', userId)
+          .gte('created_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
+          .order('id')
+          .range(from, to)
+      );
 
       const totalRevenue = orders?.reduce((sum, order) => sum + (order.value || 0), 0) || 0;
 

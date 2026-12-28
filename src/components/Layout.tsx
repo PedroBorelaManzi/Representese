@@ -52,6 +52,7 @@ import { UpdateNudge } from './UpdateNudge';
 import RenewalBanner from './RenewalBanner';
 import SyncPrompt from './SyncPrompt';
 import OrderCopyHost from './OrderCopyHost';
+import { fetchAllRows } from '../lib/fetchAllRows';
 
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
 const OnboardingModal = React.lazy(() => import('./OnboardingModal'));
@@ -176,10 +177,14 @@ export default function Layout() {
         const now = new Date();
 
         // 1. Check appointments in 1 hour
-        const { data: appointments } = await supabase
-          .from("appointments")
-          .select("id, title, date, time")
-          .eq("user_id", user.id);
+        const { data: appointments } = await fetchAllRows((from, to) =>
+          supabase
+            .from("appointments")
+            .select("id, title, date, time")
+            .eq("user_id", user.id)
+            .order("id")
+            .range(from, to)
+        );
 
         if (appointments && appointments.length > 0) {
           appointments.forEach((appt: any) => {

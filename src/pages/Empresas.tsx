@@ -53,6 +53,7 @@ import { OrderCard } from "../components/OrderCard";
 import { OrdersViewToggle } from "../components/OrdersViewToggle";
 import { useOrdersView } from "../hooks/useOrdersView";
 import type { Order as OrderType } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 // Modal de importação de relatório: carrega sob demanda (puxa o pdfjs junto)
 const ImportReportModal = React.lazy(() => import("../components/ImportReportModal"));
@@ -165,11 +166,15 @@ export default function EmpresasPage() {
          setLoading(false);
          return;
       }
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*, client:clients(id, name, cnpj, city, state)")
-        .eq("user_id", user?.id)
-        .order("created_at", { ascending: false });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("orders")
+          .select("*, client:clients(id, name, cnpj, city, state)")
+          .eq("user_id", user?.id)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+      );
 
       if (error) throw error;
       offlineCache.set(CacheKeys.ORDERS, data);
@@ -177,11 +182,15 @@ export default function EmpresasPage() {
 
       // cnpj e created_at são usados na importação de relatório para escolher a
       // matriz (CNPJ 0001) quando o mesmo nome tem matriz e filiais cadastradas
-      const { data: c } = await supabase
-        .from("clients")
-        .select("id, name, cnpj, created_at")
-        .eq("user_id", user?.id)
-        .order("name");
+      const { data: c } = await fetchAllRows((from, to) =>
+        supabase
+          .from("clients")
+          .select("id, name, cnpj, created_at")
+          .eq("user_id", user?.id)
+          .order("name")
+          .order("id")
+          .range(from, to)
+      );
       if (c) offlineCache.set(CacheKeys.CLIENTS, c);
       setClients(c || []);
     } catch (err) {

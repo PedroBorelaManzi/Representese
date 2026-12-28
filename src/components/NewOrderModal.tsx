@@ -14,6 +14,7 @@ import { prepareOrderPdf, refreshOrderPdf, type OrderPdfView } from "../lib/orde
 import { PdfViewerModal } from "./PdfViewerModal";
 import { cn } from "../lib/utils";
 import type { CatalogItem } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 interface Props {
   isOpen: boolean;
@@ -148,7 +149,9 @@ export function NewOrderModal({ isOpen, onClose, onCreated, defaultCompany }: Pr
   const { data: clients = [] } = useQuery({
     queryKey: ["order_builder_clients", user?.id],
     queryFn: async (): Promise<ClientOption[]> => {
-      const { data, error } = await supabase.from("clients").select("id, name, cnpj").eq("user_id", user!.id).order("name");
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase.from("clients").select("id, name, cnpj").eq("user_id", user!.id).order("name").order("id").range(from, to)
+      );
       if (error) throw error;
       return (data as ClientOption[]) || [];
     },
@@ -159,7 +162,9 @@ export function NewOrderModal({ isOpen, onClose, onCreated, defaultCompany }: Pr
   const { data: catalog = [] } = useQuery({
     queryKey: ["product_catalog", user?.id],
     queryFn: async (): Promise<CatalogItem[]> => {
-      const { data, error } = await supabase.from("product_catalog").select("*").eq("user_id", user!.id).order("name");
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase.from("product_catalog").select("*").eq("user_id", user!.id).order("name").order("id").range(from, to)
+      );
       if (error) throw error;
       return (data as CatalogItem[]) || [];
     },

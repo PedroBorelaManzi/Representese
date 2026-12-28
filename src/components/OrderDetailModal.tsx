@@ -14,6 +14,7 @@ import { OrderSplitPanel, valorDeQtd } from "./OrderSplitPanel";
 import { computeOrderTotals, itemTotal } from "../lib/orderBuilder";
 import { prepareOrderPdf, refreshOrderPdf, type OrderPdfView } from "../lib/orderPdfLoad";
 import type { Order, OrderInstallment, OrderItem } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 interface OrderDetailModalProps {
   order: Order | null;
@@ -87,11 +88,15 @@ export function OrderDetailModal({ order, isOpen, onClose, onUpdated, commission
         setLoadingItems(false);
         return;
       }
-      const { data } = await supabase
-        .from("order_items")
-        .select("*")
-        .eq("order_id", order.id)
-        .order("product_name");
+      const { data } = await fetchAllRows((from, to) =>
+        supabase
+          .from("order_items")
+          .select("*")
+          .eq("order_id", order.id)
+          .order("product_name")
+          .order("id")
+          .range(from, to)
+      );
       if (cancelled) return;
       setItems((data as OrderItem[]) || []);
       setLoadingItems(false);
@@ -107,7 +112,9 @@ export function OrderDetailModal({ order, isOpen, onClose, onUpdated, commission
   };
 
   const reloadItems = async () => {
-    const { data } = await supabase.from("order_items").select("*").eq("order_id", order.id).order("product_name");
+    const { data } = await fetchAllRows((from, to) =>
+      supabase.from("order_items").select("*").eq("order_id", order.id).order("product_name").order("id").range(from, to)
+    );
     setItems((data as OrderItem[]) || []);
   };
 
@@ -121,7 +128,11 @@ export function OrderDetailModal({ order, isOpen, onClose, onUpdated, commission
   /** Soma real dos itens que sobraram e grava em `orders.value` — o UPDATE
    *  na coluna já dispara sozinho o trigger que recalcula as parcelas. */
   const recalcOrderValue = async () => {
-    const { data } = await supabase.from("order_items").select("total_value, quantity, unit_value, discount_pct").eq("order_id", order.id);
+    const { data, error: itemsError } = await fetchAllRows((from, to) =>
+      supabase.from("order_items").select("total_value, quantity, unit_value, discount_pct").eq("order_id", order.id).order("id").range(from, to)
+    );
+    // Sem os itens a soma daria zero: não grava por cima do valor certo.
+    if (itemsError) { toast.error("Erro ao recalcular o valor do pedido."); return; }
     // Pedido do criador de pedidos: o valor inclui desconto geral, impostos e
     // frete — recalcula com eles em vez de só somar os itens.
     const novoValor = order.pricing

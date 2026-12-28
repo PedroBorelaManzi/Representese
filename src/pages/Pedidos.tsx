@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Client, Order } from "../types";
 import { normalizar, type ItemExtraido } from "../lib/orderExtractionCore";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 interface BatchResult {
   file: File;
@@ -90,8 +91,12 @@ export default function PedidosPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const { data: o } = await supabase.from("orders").select("*, client:clients(id, name, cnpj, city, state)").eq("user_id", user?.id).order("created_at", { ascending: false });
-      const { data: c } = await supabase.from("clients").select("id, name, cnpj").eq("user_id", user?.id).order("name");
+      const { data: o } = await fetchAllRows((from, to) =>
+        supabase.from("orders").select("*, client:clients(id, name, cnpj, city, state)").eq("user_id", user?.id).order("created_at", { ascending: false }).order("id").range(from, to)
+      );
+      const { data: c } = await fetchAllRows((from, to) =>
+        supabase.from("clients").select("id, name, cnpj").eq("user_id", user?.id).order("name").order("id").range(from, to)
+      );
       setOrders((o as Order[]) || []); 
       setClients((c as Client[]) || []);
     } catch (err) {

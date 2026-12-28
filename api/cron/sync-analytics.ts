@@ -1,6 +1,7 @@
 import express from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { timingSafeEqual } from 'node:crypto';
+import { fetchAllRows } from '../../src/lib/fetchAllRows.js';
 
 /* Sincroniza dados de analytics externos (PostHog, Sentry) para o Postgres do
  * Supabase, para aparecerem na "Ficha Completa" do painel admin sem depender
@@ -65,7 +66,9 @@ async function syncPostHog(db: SupabaseClient): Promise<string> {
 
   // Só grava distinct_ids que são user_id real (a FK exige auth.users). O
   // PostHog junta gente anônima e ids de teste — filtra contra user_settings.
-  const { data: usuarios } = await db.from('user_settings').select('user_id');
+  const { data: usuarios } = await fetchAllRows((from, to) =>
+    db.from('user_settings').select('user_id').order('user_id').range(from, to)
+  );
   const validos = new Set((usuarios || []).map((u) => String((u as { user_id: string }).user_id)));
 
   const upserts = rows
@@ -141,7 +144,9 @@ async function syncSentry(db: SupabaseClient): Promise<string> {
     pages += 1;
   }
 
-  const { data: usuarios } = await db.from('user_settings').select('user_id');
+  const { data: usuarios } = await fetchAllRows((from, to) =>
+    db.from('user_settings').select('user_id').order('user_id').range(from, to)
+  );
   const validos = new Set((usuarios || []).map((u) => String((u as { user_id: string }).user_id)));
 
   const upserts = Array.from(perUser.entries())

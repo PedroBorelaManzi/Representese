@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { fetchAllRows } from "./fetchAllRows";
 
 /* ────────────────────────────────────────────────────────────────
    Ranking anônimo (gamificação).
@@ -31,10 +32,14 @@ export interface MyStats {
 /** Calcula os agregados do usuário a partir da carteira e das visitas do mês. */
 export async function computeMyStats(userId: string, inativoDays: number): Promise<MyStats> {
   // Carteira: último contato de cada cliente
-  const { data: clients, error } = await supabase
-    .from("clients")
-    .select("id, last_contact")
-    .eq("user_id", userId);
+  const { data: clients, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("clients")
+      .select("id, last_contact")
+      .eq("user_id", userId)
+      .order("id")
+      .range(from, to)
+  );
   if (error) throw error;
 
   const total = clients?.length || 0;
@@ -52,12 +57,16 @@ export async function computeMyStats(userId: string, inativoDays: number): Promi
   const start = new Date();
   start.setDate(1);
   const startISO = start.toISOString().slice(0, 10);
-  const { data: visits } = await supabase
-    .from("visits")
-    .select("client_id")
-    .eq("user_id", userId)
-    .eq("status", "visited")
-    .gte("planned_date", startISO);
+  const { data: visits } = await fetchAllRows((from, to) =>
+    supabase
+      .from("visits")
+      .select("client_id")
+      .eq("user_id", userId)
+      .eq("status", "visited")
+      .gte("planned_date", startISO)
+      .order("id")
+      .range(from, to)
+  );
 
   const visitedClients = new Set((visits || []).map((v) => v.client_id));
 
@@ -103,10 +112,14 @@ export async function fetchMyRow(userId: string): Promise<LeaderboardRow | null>
 
 /** Busca todas as linhas do ranking (agregado anônimo). */
 export async function fetchRanking(): Promise<LeaderboardRow[]> {
-  const { data, error } = await supabase
-    .from("leaderboard")
-    .select("*")
-    .order("updated_at", { ascending: false });
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from("leaderboard")
+      .select("*")
+      .order("updated_at", { ascending: false })
+      .order("user_id")
+      .range(from, to)
+  );
   if (error) throw error;
   return (data || []) as LeaderboardRow[];
 }

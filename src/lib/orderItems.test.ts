@@ -23,13 +23,15 @@ function supabaseFalso(insertMock: ReturnType<typeof vi.fn>) {
 }
 
 /** Encadeável e "thenable" — imita o bastante do query builder do Supabase
- *  (select/eq/not encadeiam, e o resultado final resolve como uma Promise)
+ *  (select/eq/not/order/range encadeiam, e o resultado final resolve como uma Promise)
  *  pra `resolverProdutos` funcionar sem precisar de um Supabase de verdade. */
 function tabelaFalsa(rows: any[]) {
   const chain: any = {
     select: () => chain,
     eq: () => chain,
     not: () => chain,
+    order: () => chain,
+    range: () => chain,
     then: (resolve: any) => resolve({ data: rows }),
   };
   return chain;

@@ -1,4 +1,5 @@
 import { offlineCache, holidaysCacheKey } from "./offlineCache";
+import { fetchAllRows } from "./fetchAllRows";
 
 export interface Holiday {
   id?: string;
@@ -178,11 +179,15 @@ async function fetchHolidaysFresh(
 // Keep this helper for Dashboard compatibility
 export async function getClientLocations(userId: string): Promise<{ city: string; state?: string }[]> {
   const { supabase } = await import('./supabase');
-  const { data, error } = await supabase
-    .from('clients')
-    .select('city, state')
-    .eq('user_id', userId)
-    .not('city', 'is', null);
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
+      .from('clients')
+      .select('city, state')
+      .eq('user_id', userId)
+      .not('city', 'is', null)
+      .order('id')
+      .range(from, to)
+  );
 
   if (error || !data) return [];
 

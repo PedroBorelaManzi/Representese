@@ -1,6 +1,7 @@
 // Ficha do pedido: PDF gerado com os dados que o sistema já tem. Usada quando o pedido não tem
 // PDF anexado nem produtos gravados (ex.: importado de relatório). Pedido feito no app usa os itens reais.
 import { supabase } from "./supabase";
+import { fetchAllRows } from "./fetchAllRows";
 
 export async function montarFichaPedido(
   order: any,
@@ -11,7 +12,9 @@ export async function montarFichaPedido(
   const valor = Number(order.value) || 0;
   let itensReais: any[] = [];
   try {
-    const { data } = await supabase.from("order_items").select("product_name, product_code, quantity, unit_value, discount_pct").eq("order_id", order.id);
+    const { data } = await fetchAllRows((from, to) =>
+      supabase.from("order_items").select("product_name, product_code, quantity, unit_value, discount_pct").eq("order_id", order.id).order("id").range(from, to)
+    );
     itensReais = (data || []).map((i: any) => ({
       product_name: i.product_name,
       product_code: i.product_code,

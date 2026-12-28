@@ -21,6 +21,7 @@ import { Capacitor } from '@capacitor/core';
 import { startNativeGoogleAuth } from '../lib/nativeGoogleAuth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Client, Order, Appointment } from "../types";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 // Janela visível da agenda semanal: das 05:00 às 20:00 (8h da noite).
 // A última linha (20:00) representa o intervalo 20:00–21:00, então o fim
@@ -99,11 +100,23 @@ export default function Dashboard() {
       ] = await Promise.all([
         supabase.from("user_google_tokens").select("id").eq("user_id", user.id).maybeSingle(),
         supabase.from("user_settings").select("categories").eq("user_id", user.id).maybeSingle(),
-        supabase.from("orders").select("category").eq("user_id", user.id),
-        supabase.from("clients").select("id, name, city, state, faturamento, cnpj").eq("user_id", user.id).order("name"),
-        supabase.from("appointments").select("*").eq("user_id", user.id),
-        supabase.from("orders").select("*").eq("user_id", user.id).gte("created_at", startOfMonth).lte("created_at", endOfMonth)
+        fetchAllRows((from, to) =>
+          supabase.from("orders").select("category").eq("user_id", user.id).order("id").range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from("clients").select("id, name, city, state, faturamento, cnpj").eq("user_id", user.id).order("name").order("id").range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from("appointments").select("*").eq("user_id", user.id).order("id").range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase.from("orders").select("*").eq("user_id", user.id).gte("created_at", startOfMonth).lte("created_at", endOfMonth).order("id").range(from, to)
+        )
       ]);
+
+      // Falha em uma página não pode virar lista vazia por cima do que está salvo no aparelho.
+      const firstError = ordersRes.error || clientsRes.error || appRes.error || monthlyOrdersRes.error;
+      if (firstError) throw firstError;
 
       const isGoogleConnected = !!tokenRes.data;
       const userSettings = settingsRes.data;

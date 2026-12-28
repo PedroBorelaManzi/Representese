@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { localISODate } from "./utils";
+import { fetchAllRows } from "./fetchAllRows";
 
 export interface ClientFollowupStatus {
   clientId: string;
@@ -189,11 +190,15 @@ export async function getClientsNeedingFollowup(
   userId: string,
   priorityFilter?: 'urgent' | 'high' | 'medium' | 'low'
 ): Promise<ClientFollowupStatus[]> {
-  const { data: clients } = await supabase
-    .from('clients')
-    .select('id, name, last_contact, status')
-    .eq('user_id', userId)
-    .eq('status', 'Ativo');
+  const { data: clients } = await fetchAllRows((from, to) =>
+    supabase
+      .from('clients')
+      .select('id, name, last_contact, status')
+      .eq('user_id', userId)
+      .eq('status', 'Ativo')
+      .order('id')
+      .range(from, to)
+  );
 
   if (!clients) return [];
 

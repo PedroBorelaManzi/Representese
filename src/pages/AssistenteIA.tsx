@@ -69,6 +69,7 @@ import {
 import { SuggestionMenu, type SuggestionTheme } from "../components/assistente/suggestions";
 import { FormattedText, ActionCard } from "../components/assistente/ActionCard";
 import { MAX_CLIENTS_IN_CONTEXT, buildClientContext, type RecentOrder } from "../components/assistente/context";
+import { fetchAllRows } from "../lib/fetchAllRows";
 
 /* ─── tipos ─────────────────────────────────────────────────── */
 interface ChatMessage {
@@ -143,11 +144,15 @@ export default function AssistenteIA() {
       const mostrar = (rows: any[]) =>
         setMessages(rows.map(msg => ({ role: msg.role as "user" | "assistant", content: msg.content })));
       if (navigator.onLine) {
-        const { data, error } = await supabase
-          .from("ai_chats")
-          .select("id, role, content, created_at")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true });
+        const { data, error } = await fetchAllRows((from, to) =>
+          supabase
+            .from("ai_chats")
+            .select("id, role, content, created_at")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: true })
+            .order("id")
+            .range(from, to)
+        );
         if (!error && data) {
           mostrar(data);
           void saveOffline(OfflineKeys.aiChats(user.id), data);
@@ -173,11 +178,15 @@ export default function AssistenteIA() {
   const { data: clients = [], isLoading: clientsLoading, refetch: refetchClients } = useQuery({
     queryKey: ["ai-assistant-clients", user?.id],
     queryFn: async (): Promise<AIClient[]> => {
-      const { data, error } = await supabase
-        .from("clients")
-        .select("id, name, cnpj, city, state, status, last_contact, notes, faturamento, phone, email, address, lat, lng")
-        .eq("user_id", user!.id)
-        .order("name", { ascending: true });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("clients")
+          .select("id, name, cnpj, city, state, status, last_contact, notes, faturamento, phone, email, address, lat, lng")
+          .eq("user_id", user!.id)
+          .order("name", { ascending: true })
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as AIClient[];
     },
@@ -188,11 +197,15 @@ export default function AssistenteIA() {
   const { data: appointments = [], refetch: refetchAppointments } = useQuery({
     queryKey: ["ai-assistant-appointments", user?.id],
     queryFn: async (): Promise<AIAppointment[]> => {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select("id, title, date, time, client_id, google_event_id")
-        .eq("user_id", user!.id)
-        .order("date", { ascending: true });
+      const { data, error } = await fetchAllRows((from, to) =>
+        supabase
+          .from("appointments")
+          .select("id, title, date, time, client_id, google_event_id")
+          .eq("user_id", user!.id)
+          .order("date", { ascending: true })
+          .order("id")
+          .range(from, to)
+      );
       if (error) throw error;
       return (data || []) as AIAppointment[];
     },
