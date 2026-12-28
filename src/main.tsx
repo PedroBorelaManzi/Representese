@@ -55,6 +55,9 @@ if (typeof window !== 'undefined') {
 // vazia, e os dados só "apareciam" ~15s depois.
 const persistOptions = {
   persister: indexedDBPersister,
+  // Navegador: descarta o cache salvo antes da paginação (parava em 1000 linhas).
+  // Nos apps fica como está: lá o cache é o modo offline e o Sincronizar o renova.
+  buster: Capacitor.isNativePlatform() ? '' : 'todas-as-linhas-1',
   maxAge: CACHE_MAX_AGE_MS, // apps: 5 anos ("música baixada"); navegador: 7 dias
   dehydrateOptions: {
     shouldDehydrateQuery: (query: { queryKey: readonly unknown[]; state: { status: string } }) => {
