@@ -262,7 +262,8 @@ export default function EmpresasPage() {
       if (existingName) return existingName;
     }
 
-    let lat = -23.5505, lng = -46.6333;
+    // Sem endereço encontrado fica vazio: o centro de São Paulo criava pino errado no mapa.
+    let lat: number | null = null, lng: number | null = null;
     if (address) {
       try {
         const { getHighPrecisionCoordinates } = await import("../lib/geminiGeocoding");
@@ -302,6 +303,10 @@ export default function EmpresasPage() {
       .single();
 
     if (error) throw error;
+    if (lat === null && user) {
+      const { enqueueGeocodeBackfill } = await import("../lib/geocodeBackfill");
+      enqueueGeocodeBackfill(user.id, [data.id]);
+    }
     loadOrders();
     // Clientes/Mapa leem de um cache do react-query com staleTime infinito
     // ("sync manual") — sem isso, o cliente recém-criado só apareceria lá

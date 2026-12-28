@@ -9,6 +9,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { processOrderFile } from "../lib/orderProcessor";
 import { getHighPrecisionCoordinates } from "../lib/geminiGeocoding";
+import { enqueueGeocodeBackfill } from "../lib/geocodeBackfill";
 import { cn } from "../lib/utils";
 import { ajustarFaturamento } from "../lib/faturamento";
 import { salvarItensDoPedido } from "../lib/orderItems";
@@ -117,10 +118,12 @@ export default function PedidosPage() {
       const { data: existingName } = await supabase.from("clients").select("id").eq("name", cleanName).eq("user_id", user?.id).maybeSingle();
       if (existingName) return existingName;
     }
-    let lat = -23.5505, lng = -46.6333;
+    // Sem endereço encontrado fica vazio: o centro de São Paulo criava pino errado no mapa.
+    let lat: number | null = null, lng: number | null = null;
     if (address) { try { const coords = await getHighPrecisionCoordinates(address, name, cnpj); if (coords) { lat = coords.lat; lng = coords.lng; } } catch (e) {} }
     const { data, error } = await supabase.from("clients").insert([{ user_id: user?.id, name: cleanName, cnpj: cleanCnpj, address: address || "", lat, lng, status: "Ativo" }]).select().single();
     if (error) throw error;
+    if (lat === null && user) enqueueGeocodeBackfill(user.id, [data.id]);
     loadData();
     // Clientes/Mapa leem de um cache do react-query com staleTime infinito
     // ("sync manual") — sem isso, o cliente recém-criado só apareceria lá
