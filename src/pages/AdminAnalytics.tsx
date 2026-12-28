@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { mensagemErroFuncao } from '../lib/edgeFunctionError';
 import { segmentLabel } from '../lib/segments';
 import { useSettings } from '../contexts/SettingsContext';
 import { Navigate } from 'react-router-dom';
@@ -486,10 +487,11 @@ function AdminAnalyticsContent({ settings }: { settings: any }) {
       const { data, error } = await supabase.functions.invoke('delete-account', {
         body: { targetUserId: target.userId },
       });
-      if (error) throw error;
-      if (data && !data.success) throw new Error(data.message || 'Erro desconhecido');
+      if (error) throw new Error(await mensagemErroFuncao(error));
+      if (!data?.success) throw new Error(data?.message || 'exclusão não confirmada');
 
       toast.success(`Conta de ${target.email} excluída.`);
+      if (data.aviso) toast.warning(data.aviso, { duration: 20000 });
       setDetailUser(null);
       queryClient.invalidateQueries({ queryKey: ['admin_user_management'] });
     } catch (err: any) {

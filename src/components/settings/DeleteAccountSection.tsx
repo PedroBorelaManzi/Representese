@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Trash2, X, Loader2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Trash2, X, Loader2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { mensagemErroFuncao } from '../../lib/edgeFunctionError';
+import { useSettings } from '../../contexts/SettingsContext';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import { useModalEsc } from '../../hooks/useModalEsc';
@@ -11,9 +13,9 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
    App Store 5.1.1(v) e Google Play exigem um caminho de exclusão de conta
    de dentro do app). Coleta o motivo da saída e uma sugestão de melhoria
    antes de chamar a Edge Function `delete-account`, que:
+   - cancela as assinaturas no Asaas ANTES de tudo (sem reembolso de período
+     já pago); se não der pra confirmar, devolve erro e não apaga nada
    - grava o feedback em account_deletion_feedback
-   - cancela a assinatura no Asaas (para cobranças futuras; sem reembolso
-     de período já pago, mensal ou anual)
    - apaga storage + todas as tabelas do usuário + o usuário do Auth */
 
 const MOTIVOS: { slug: string; label: string }[] = [
@@ -47,8 +49,8 @@ export const DeleteAccountSection = React.memo(function DeleteAccountSection() {
             </h3>
             <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium mt-1.5 leading-relaxed">
               Apaga <strong>permanentemente</strong> seus clientes, pedidos, comissões, agenda,
-              arquivos e conversas com a IA. Se você tem assinatura ativa, ela é cancelada e
-              não há novas cobranças. Não dá pra desfazer.
+              arquivos e conversas com a IA. Sua assinatura é cancelada junto, menos a feita pela
+              loja de aplicativos do celular, que você cancela na própria loja. Não dá pra desfazer.
             </p>
           </div>
         </div>
@@ -82,6 +84,12 @@ function DeleteAccountModal({
   const [loading, setLoading] = useState(false);
   const [shown, setShown] = useState(false);
 
+  // Assinatura da App Store/Google Play: só a própria pessoa consegue cancelar, na loja.
+  const { settings } = useSettings();
+  const loja = settings.subscription_provider === 'ios_iap' ? 'App Store'
+    : settings.subscription_provider === 'play_iap' ? 'Google Play' : null;
+  const avisarLoja = !!loja && ['active', 'past_due'].includes(settings.subscription_status);
+
   const panelRef = useRef<HTMLDivElement>(null);
   useModalEsc(() => { if (!loading) onClose(); }, true);
   useFocusTrap(panelRef, true);
@@ -104,14 +112,16 @@ function DeleteAccountModal({
           improvement_text: melhoria.trim() || null,
         },
       });
-      if (error) throw error;
-      if (data && !data.success) throw new Error(data.message || 'Erro desconhecido');
+      if (error) throw new Error(await mensagemErroFuncao(error));
+      // Só afirma que excluiu com a confirmação explícita da função.
+      if (!data?.success) throw new Error(data?.message || 'Não conseguimos confirmar a exclusão. Tente de novo ou fale com o suporte.');
 
       toast.success('Sua conta foi excluída. Sentiremos sua falta!');
+      if (data.aviso) toast.warning(data.aviso, { duration: 20000 });
       await onDeleted();
     } catch (err: any) {
       console.error('Erro ao excluir conta:', err);
-      toast.error(`Não foi possível excluir a conta: ${err.message || 'tente novamente'}`);
+      toast.error(err.message || 'Não foi possível excluir a conta. Tente de novo.', { duration: 10000 });
       setLoading(false);
     }
   };
@@ -163,10 +173,31 @@ function DeleteAccountModal({
             <li>arquivos enviados e conversas com a IA.</li>
           </ul>
           <p className="text-red-600 dark:text-red-400">
-            Se você tem assinatura ativa, ela é cancelada agora e não haverá novas cobranças.
-            Valores já pagos (mensais ou anuais) não são reembolsados.
+            {avisarLoja
+              ? 'Valores já pagos (mensais ou anuais) não são reembolsados por aqui.'
+              : 'Se você tem assinatura ativa, ela é cancelada agora e não haverá novas cobranças. Valores já pagos (mensais ou anuais) não são reembolsados.'}
           </p>
         </div>
+
+        {avisarLoja && (
+          <div className="mt-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 p-4 text-xs text-amber-900 dark:text-amber-200 font-medium leading-relaxed">
+            <p>
+              <strong>Cancele também na {loja}.</strong> Sua assinatura foi feita por lá e excluir
+              a conta não cancela a cobrança. Se você ainda não cancelou, faça isso antes.
+            </p>
+            <a
+              href={loja === 'App Store'
+                ? 'https://apps.apple.com/account/subscriptions'
+                : 'https://play.google.com/store/account/subscriptions?package=com.representese.app'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-flex items-center gap-1.5 font-black underline underline-offset-2"
+            >
+              Abrir minhas assinaturas
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
 
         {/* Motivo — obrigatório */}
         <div className="mt-6 space-y-2">
