@@ -35,6 +35,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { planBloqueiaRota } from '../lib/planAccess';
 import { useSync } from '../contexts/SyncContext';
+import { useGeocodeBackfill } from '../hooks/useGeocodeBackfill';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
@@ -105,6 +106,7 @@ export default function Layout() {
   // rodava por baixo, sem nenhum indício visível pro usuário.
   const isBusySyncing = isSyncing || !!fullSyncProgress;
   const { isAdmin: isSupportAdmin } = useIsSupportAdmin();
+  useGeocodeBackfill(user?.id);
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);

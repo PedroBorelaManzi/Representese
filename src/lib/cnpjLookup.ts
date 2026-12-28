@@ -53,9 +53,14 @@ function normalize(cleanCnpj: string, data: any): CnpjLookupResult {
   };
 }
 
+/** Espera antes da próxima tentativa: o limite de consultas (429) demora mais a
+ *  liberar que uma falha comum. */
+let retryWaitMs = 600;
+
 async function tryFetch(url: string): Promise<any | null> {
   try {
     const res = await fetch(url);
+    retryWaitMs = res.status === 429 ? 2500 : 600;
     if (!res.ok) return null;
     const data = await res.json();
     // BrasilAPI devolve 200 com `{ message, type }` em alguns erros
@@ -83,10 +88,24 @@ export async function lookupCnpj(rawCnpj: string): Promise<CnpjLookupResult | nu
   ];
 
   for (let i = 0; i < sources.length; i++) {
-    if (i > 0) await sleep(600);
+    if (i > 0) await sleep(retryWaitMs);
     const data = await tryFetch(sources[i]);
     if (data) return normalize(cleanCnpj, data);
   }
 
   return null;
+}
+
+/** Dados separados do endereço, no formato que `geocodeAddress` espera. */
+export function geocodingExtra(found: CnpjLookupResult) {
+  return {
+    razaoSocial: found.name || undefined,
+    nomeFantasia: found.nomeFantasia || undefined,
+    street: found.raw.logradouro,
+    number: /\d/.test(found.raw.numero || "") ? found.raw.numero : undefined,
+    neighborhood: found.raw.bairro,
+    city: found.city || undefined,
+    state: found.state || undefined,
+    cep: found.raw.cep,
+  };
 }

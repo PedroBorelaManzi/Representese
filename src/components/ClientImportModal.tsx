@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { cn } from '../lib/utils';
-import { getHighPrecisionCoordinates } from '../lib/geminiGeocoding';
+import { enqueueGeocodeBackfill } from '../lib/geocodeBackfill';
 import { offlineCache } from '../lib/offlineCache';
 import { headerMatchesField, cellText, findCsvValue } from '../lib/clientImportParsing';
 
@@ -19,8 +19,6 @@ interface ParsedClient {
   state: string;
   phone: string;
   email: string;
-  lat?: number;
-  lng?: number;
 }
 
 const fmtCnpj = (c: string) => c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
@@ -33,7 +31,7 @@ interface ImportStep {
 const STEPS: ImportStep[] = [
   { step: 1, label: 'Upload' },
   { step: 2, label: 'Prévia' },
-  { step: 3, label: 'Geocoding' },
+  { step: 3, label: 'Endereços' },
   { step: 4, label: 'Concluído' },
 ];
 
@@ -47,7 +45,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Guarda síncrona: setIsProcessing(true) só vale a partir do próximo render,
-  // então um duplo-clique/duplo-toque rápido no botão chamava handleGeocoding
+  // então um duplo-clique/duplo-toque rápido no botão chamava handleStartImport
   // duas vezes antes do React re-renderizar — importando (e inserindo) cada
   // cliente 2x. O ref é lido/escrito na hora, sem esperar re-render.
   const runningRef = useRef(false);
@@ -58,9 +56,10 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
   const [processedCount, setProcessedCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [parseProgress, setParseProgress] = useState<{ cur: number; total: number; label: string } | null>(null);
-  const [importResults, setImportResults] = useState<{ success: number; failed: number; errors: string[] }>({
+  const [importResults, setImportResults] = useState<{ success: number; failed: number; locating: number; errors: string[] }>({
     success: 0,
     failed: 0,
+    locating: 0,
     errors: [],
   });
 
@@ -236,10 +235,9 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
     }
   };
 
-  const handleGeocoding = async () => {
-    // Geocodificação e a gravação em lote dependem de rede (Gemini + Supabase);
-    // sem essa guarda, offline isso "terminava" sem erro nenhum, geocodificando
-    // 0 endereços e importando 0 clientes — parecia sucesso, mas não fez nada.
+  const handleStartImport = async () => {
+    // A busca de endereços e a gravação dependem de rede; sem essa guarda,
+    // offline isso "terminava" sem erro nenhum importando 0 clientes.
     if (!offlineCache.isOnline()) {
       toast.error('Importação de clientes precisa de internet.');
       return;
@@ -254,12 +252,11 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
 
     const { lookupCnpj } = await import('../lib/cnpjLookup');
 
-    // Lotes pequenos em vez de Promise.all com a lista inteira: uma planilha
-    // de 200+ clientes de uma vez estourava o rate limit de /api/ai (10
-    // req/60s) quase na hora — a maioria das geocodificações falhava calada
-    // (429 engolido pelo catch) e o cliente entrava sem posição no mapa.
+    // Só o endereço é buscado aqui. A posição no mapa vem depois, em segundo
+    // plano (geocodeBackfill): o serviço de mapas aceita 1 consulta por
+    // segundo, e esperar por ela travaria a importação de listas grandes.
     const CHUNK_SIZE = 5;
-    const geocodedClients: ParsedClient[] = [];
+    const preparedClients: ParsedClient[] = [];
 
     for (let i = 0; i < parsedClients.length; i += CHUNK_SIZE) {
       const chunk = parsedClients.slice(i, i + CHUNK_SIZE);
@@ -270,7 +267,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
 
             // Planilha com nome + CNPJ mas sem endereço (ex.: lista de lojas
             // de uma rede) — busca o endereço oficial na Receita antes de
-            // tentar geocodificar uma string vazia. Mantém o nome do arquivo
+            // gravar. Mantém o nome do arquivo
             // (mais específico por filial do que a razão social da Receita).
             if (!address && client.cnpj) {
               const found = await lookupCnpj(client.cnpj).catch(() => null);
@@ -281,24 +278,19 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
               }
             }
 
-            const fullAddress = [address, city, state].filter(Boolean).join(', ');
-            const coords = fullAddress
-              ? await getHighPrecisionCoordinates(fullAddress, client.name, client.cnpj, { city, state })
-              : null;
             setProcessedCount(++completed);
-
-            return { ...client, address, city, state, lat: coords?.lat, lng: coords?.lng };
+            return { ...client, address, city, state };
           } catch (error) {
             setProcessedCount(++completed);
             return client;
           }
         })
       );
-      geocodedClients.push(...results);
+      preparedClients.push(...results);
     }
 
-    setParsedClients(geocodedClients);
-    await handleImport(geocodedClients);
+    setParsedClients(preparedClients);
+    await handleImport(preparedClients);
   };
 
   const handleImport = async (clients: ParsedClient[]) => {
@@ -314,11 +306,12 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
     let successCount = 0;
     let failCount = 0;
     const errors: string[] = [];
+    const insertedIds: string[] = [];
     let done = 0;
 
     for (const client of clients) {
       try {
-        const { error } = await supabase.from('clients').insert({
+        const { data, error } = await supabase.from('clients').insert({
           user_id: user.id,
           name: client.name,
           nome_fantasia: client.nomeFantasia || null,
@@ -331,16 +324,15 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
           state: client.state || null,
           phone: client.phone || null,
           email: client.email || null,
-          lat: client.lat || null,
-          lng: client.lng || null,
           status: 'Ativo',
-        });
+        }).select('id').single();
 
         if (error) {
           failCount++;
           errors.push(`${client.name}: ${error.message}`);
         } else {
           successCount++;
+          if (data?.id) insertedIds.push(data.id);
         }
       } catch (error: any) {
         failCount++;
@@ -349,11 +341,15 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
       setProcessedCount(++done);
     }
 
-    setImportResults({ success: successCount, failed: failCount, errors });
+    enqueueGeocodeBackfill(user.id, insertedIds);
+    setImportResults({ success: successCount, failed: failCount, locating: insertedIds.length, errors });
     setIsProcessing(false);
 
     if (successCount > 0) {
-      toast.success(`${successCount} cliente(s) importado(s) com sucesso!`);
+      toast.success(`${successCount} cliente(s) importado(s) com sucesso!`, {
+        description: `${insertedIds.length} ainda sem localização. Estamos buscando no mapa enquanto você usa o app e avisamos quando terminar.`,
+        duration: 10_000,
+      });
       onImportComplete?.();
     }
     if (failCount > 0) {
@@ -365,7 +361,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
     runningRef.current = false;
     setCurrentStep(1);
     setParsedClients([]);
-    setImportResults({ success: 0, failed: 0, errors: [] });
+    setImportResults({ success: 0, failed: 0, locating: 0, errors: [] });
     setProcessedCount(0);
     setTotalCount(0);
     onClose();
@@ -550,7 +546,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
                 )}
 
                 <button
-                  onClick={handleGeocoding}
+                  onClick={handleStartImport}
                   disabled={isProcessing}
                   className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
@@ -577,7 +573,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
                 className="space-y-4"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <p className="font-bold text-slate-900 dark:text-zinc-100">Localizando clientes no mapa...</p>
+                  <p className="font-bold text-slate-900 dark:text-zinc-100">Buscando endereços...</p>
                   <p className="text-sm font-bold text-emerald-600">
                     {processedCount}/{totalCount}
                   </p>
@@ -593,7 +589,7 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
 
                 <div className="bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4">
                   <p className="text-xs text-slate-600 dark:text-slate-400 text-center">
-                    Geocoding geolocaliza os clientes para melhorar o mapa e agenda...
+                    A localização no mapa é preenchida depois, sem você precisar esperar.
                   </p>
                 </div>
               </motion.div>
@@ -639,6 +635,11 @@ export default function ClientImportModal({ isOpen, onClose, onImportComplete }:
                   <p className="text-sm text-slate-600 dark:text-slate-400">
                     {importResults.success} cliente(s) importado(s) com sucesso
                   </p>
+                  {importResults.locating > 0 && (
+                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                      {importResults.locating} ainda sem localização: estamos buscando no mapa
+                    </p>
+                  )}
                   {importResults.failed > 0 && (
                     <p className="text-sm text-yellow-600 dark:text-yellow-400 mt-1">
                       {importResults.failed} falha(s) - verifique os dados

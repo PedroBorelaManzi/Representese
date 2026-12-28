@@ -12,7 +12,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { parseFileForCnpjs } from '../lib/clientImport';
 import { getHighPrecisionCoordinates } from '../lib/geminiGeocoding';
-import { lookupCnpj } from '../lib/cnpjLookup';
+import { enqueueGeocodeBackfill } from '../lib/geocodeBackfill';
+import { lookupCnpj, geocodingExtra } from '../lib/cnpjLookup';
 import { Client, Alert, Order } from '../types';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState, PageHeader, Skeleton, useConfirm } from '../components/ui';
@@ -255,7 +256,7 @@ export default function CRMPage() {
       }
       const clientData = { name: nomeCliente, city: found.city, address: found.address };
 
-      const coords = await getHighPrecisionCoordinates(clientData.address, clientData.name, cleanCnpj);
+      const coords = await getHighPrecisionCoordinates(clientData.address, clientData.name, cleanCnpj, geocodingExtra(found));
 
       const newClientData = {
         user_id: user.id,
@@ -281,8 +282,9 @@ export default function CRMPage() {
         setIsAddingClient(false);
         setNewCnpj("");
       } else {
-        const { error } = await supabase.from("clients").insert([newClientData]).select().single();
+        const { data: created, error } = await supabase.from("clients").insert([newClientData]).select().single();
         if (error) throw error;
+        if (!coords && created) enqueueGeocodeBackfill(user.id, [created.id]);
         toast.success("Cliente adicionado com sucesso!", { id: toastId });
         posthog.capture('client_added');
         // Sem isso, o cliente recém-criado só aparecia na lista depois de um
