@@ -422,7 +422,7 @@ export default function OrderBump() {
                   <span>R$ {fmtPreco(nextPlan.price)}<span className="text-[9px] font-bold">/mês</span></span>
                   {nextPlan.originalPrice && (
                     <span className="px-3 py-1 bg-amber-500 text-white text-[10px] font-black uppercase rounded-lg tracking-widest shadow-sm shadow-amber-500/20">
-                      {Math.round((1 - nextPlan.price / nextPlan.originalPrice) * 100)}% DE DESCONTO BLACK FRIDAY
+                      {Math.round((1 - nextPlan.price / nextPlan.originalPrice) * 100)}% DE DESCONTO
                     </span>
                   )}
                 </p>

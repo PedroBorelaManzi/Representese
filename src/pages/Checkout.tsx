@@ -68,8 +68,6 @@ const inputBase = "w-full rounded-2xl border bg-slate-50 pl-11 pr-4 py-3.5 text-
 const inputOk = "border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 focus:bg-white";
 const inputErr = "border-red-400 bg-red-50/40 text-red-900 focus:ring-4 focus:ring-red-500/10";
 
-/** Cupom da campanha Black Friday (expira sozinho no servidor). */
-
 export default function Checkout() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -109,12 +107,11 @@ export default function Checkout() {
   useEffect(() => {
     const refCode = searchParams.get('ref') || leadData?.ref;
     if (couponCode || appliedCoupon) return;
-    // A Black Friday agora é o próprio preço da tabela: nenhum cupom entra sozinho.
-    // Só aplica o que veio por indicação (?ref=) ou pelo link (?cupom=).
+    // Nenhum cupom entra sozinho: só aplica o que veio por indicação (?ref=) ou pelo link (?cupom=).
     const code = refCode || searchParams.get('cupom');
     if (!code) return;
     setCouponCode(code.toUpperCase());
-    handleApplyCoupon(code, false);
+    handleApplyCoupon(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -229,7 +226,7 @@ export default function Checkout() {
   const minApplied = priceBeforeMin < MIN_CHARGE;
   const finalPrice = Math.max(priceBeforeMin, MIN_CHARGE);
 
-  const handleApplyCoupon = async (codeOverride?: string, silent = false) => {
+  const handleApplyCoupon = async (codeOverride?: string) => {
     const codeUpper = (codeOverride ?? couponCode).trim().toUpperCase();
     if (!codeUpper) return;
     setIsApplyingCoupon(true);
@@ -238,12 +235,11 @@ export default function Checkout() {
         body: { code: codeUpper, planId: selectedPlan.id }
       });
       if (error || !data?.valid) {
-        if (!silent) toast.error(data?.message || "Cupom inválido");
-        else setCouponCode("");
+        toast.error(data?.message || "Cupom inválido");
         setAppliedCoupon(null);
       } else {
         setAppliedCoupon({ code: codeUpper, discount: data.discount_percent });
-        toast.success(silent ? `Black Friday: ${data.discount_percent}% de desconto aplicado!` : "Cupom aplicado!");
+        toast.success("Cupom aplicado!");
       }
     } catch {
       toast.error("Erro ao validar cupom. Tente novamente.");
