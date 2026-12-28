@@ -20,6 +20,7 @@ import { offlineCache, CacheKeys } from "../lib/offlineCache";
 import { obterBytesArquivo } from "../lib/fileCache";
 import { saveFile } from "../lib/saveFile";
 import { createOfflineTileLayer } from "../lib/offlineTileLayer";
+import { ajustarTamanhoDepois, EncerrarMapaComSeguranca } from "../lib/leafletLifecycle";
 import { lookupCnpj } from "../lib/cnpjLookup";
 import { getHighPrecisionCoordinates } from "../lib/geminiGeocoding";
 import { useModalEsc } from "../hooks/useModalEsc";
@@ -73,7 +74,7 @@ function ChangeView({ center, zoom }: { center: [number, number], zoom: number }
 
     ultimoAplicado.current = alvo;
     map.setView(center, zoom);
-    setTimeout(() => map.invalidateSize(), 150);
+    ajustarTamanhoDepois(map, 150);
   }, [center, zoom, map]);
 
   return null;
@@ -90,9 +91,7 @@ function ExposeMap({ onReady }: { onReady: (map: L.Map) => void }) {
 function MapResizeTrigger({ isFullscreen }: { isFullscreen: boolean }) {
   const map = useMap();
   useEffect(() => {
-    setTimeout(() => {
-      map.invalidateSize();
-    }, 300); // Wait for transition to complete
+    ajustarTamanhoDepois(map, 300); // Wait for transition to complete
   }, [isFullscreen, map]);
   return null;
 }
@@ -610,7 +609,7 @@ export default function Map() {
     }
     if (pontos.length === 1) map.setView(pontos[0], 14);
     else map.fitBounds(pontos, { padding: [48, 48], maxZoom: 15 });
-    setTimeout(() => map.invalidateSize(), 150);
+    ajustarTamanhoDepois(map, 150);
   };
 
   return (
@@ -783,6 +782,7 @@ export default function Map() {
           style={{ position: 'absolute', inset: 0 }}
           scrollWheelZoom={true}
         >
+          <EncerrarMapaComSeguranca />
           <ChangeView center={center} zoom={zoom} />
           <ExposeMap onReady={(map) => { leafletMapRef.current = map; }} />
           <MapResizeTrigger isFullscreen={isCurrentlyFullscreen} />
