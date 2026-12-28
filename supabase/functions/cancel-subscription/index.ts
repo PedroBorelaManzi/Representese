@@ -10,7 +10,7 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const ASAAS_API_KEY = Deno.env.get('ASAAS_API_KEY')
-const ASAAS_API_URL = Deno.env.get('ASAAS_API_URL') || 'https://sandbox.asaas.com/api/v3'
+const ASAAS_API_URL = 'https://www.asaas.com/api/v3' // mesma URL das outras funções; antes caía no sandbox sem a variável
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -56,11 +56,14 @@ serve(async (req) => {
        return new Response(JSON.stringify({ error: 'Falha ao cancelar no Asaas' }), { status: 400, headers: corsHeaders })
     }
 
-    // Atualizar no banco de dados para não renovar
-    await supabaseClient
-      .from('user_settings')
-      .update({ cancel_at_period_end: true })
-      .eq('user_id', user.id)
+    // Atualizar no banco de dados para não renovar (as duas tabelas: o acesso é lido de user_entitlements)
+    const [settingsUpdate, entitlementUpdate] = await Promise.all([
+      supabaseClient.from('user_settings').update({ cancel_at_period_end: true }).eq('user_id', user.id),
+      supabaseClient.from('user_entitlements').update({ cancel_at_period_end: true }).eq('user_id', user.id),
+    ])
+    if (settingsUpdate.error || entitlementUpdate.error) {
+      console.error('Cancelado no Asaas, mas falhou ao gravar no banco:', settingsUpdate.error, entitlementUpdate.error)
+    }
 
     return new Response(JSON.stringify({ success: true, message: 'Assinatura cancelada com sucesso.' }), { 
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -72,3 +75,4 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: 'Erro interno' }), { status: 500, headers: corsHeaders })
   }
 })
+

@@ -101,6 +101,29 @@ serve(async (req) => {
     // Loja, produto, preço pago, país, sandbox/produção, renovação: aparecem na Ficha Completa do admin.
     Object.assign(updateData, revenueCatFields(event));
 
+    // Quem migrou da loja para o Asaas continua recebendo eventos da assinatura
+    // ANTIGA da loja (cobrança falhou, cancelou, expirou). Se há assinatura Asaas
+    // e o acesso pago vai além do fim da assinatura da loja, esses eventos não
+    // podem derrubar nem encurtar o acesso.
+    if (!ACTIVE_EVENTS.has(eventType)) {
+      const [{ data: ent, error: entReadErr }, { data: sett, error: settReadErr }] = await Promise.all([
+        supabase.from('user_entitlements').select('current_period_end').eq('user_id', userId).maybeSingle(),
+        supabase.from('user_settings').select('asaas_subscription_id').eq('user_id', userId).maybeSingle(),
+      ]);
+      if (entReadErr || settReadErr) {
+        // Sem saber se há acesso pago, melhor o RevenueCat reenviar do que bloquear alguém.
+        await supabase.from('iap_webhook_events').delete().eq('event_id', event.id);
+        return new Response(JSON.stringify({ error: 'Falha ao ler o acesso atual' }), { status: 500 });
+      }
+      const paidUntil = ent?.current_period_end ? new Date(ent.current_period_end).getTime() : 0;
+      const storeEnd = Number(event.expiration_at_ms) || Date.now();
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      if (sett?.asaas_subscription_id && paidUntil > Date.now() && paidUntil > storeEnd + DAY_MS) {
+        console.log(`Evento ${eventType} da loja ignorado: acesso pago pelo Asaas até ${ent!.current_period_end}`);
+        return new Response(JSON.stringify({ success: true, ignored: eventType, reason: 'asaas_active' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
+      }
+    }
+
     if (ACTIVE_EVENTS.has(eventType)) {
       updateData.subscription_status = 'active';
       updateData.cancel_at_period_end = false;
@@ -157,3 +180,4 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: error.message }), { status: 500 })
   }
 })
+

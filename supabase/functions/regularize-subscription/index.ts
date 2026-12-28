@@ -61,20 +61,24 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await supabase.auth.admin.getUserById(userId)
     if (authError || !user) throw new Error('Usuário não encontrado.')
 
-    const { data: settings } = await supabase
-      .from('user_settings')
-      .select('plan_id')
-      .eq('user_id', userId)
-      .single()
-
     // billing_cycle vive em user_entitlements (gravado pelo webhook e pelo
     // process-checkout a cada cobrança confirmada) — é isso que diz se essa
     // pessoa está no mensal ou no anual. Sem registro ainda, assume mensal.
-    const { data: entitlement } = await supabase
+    // plan_id também vive aqui: user_settings não tem essa coluna, e a leitura
+    // antiga falhava em silêncio e cobrava sempre o Profissional.
+    const { data: entitlement, error: entitlementError } = await supabase
       .from('user_entitlements')
-      .select('billing_cycle')
+      .select('plan_id, billing_cycle, subscription_status, current_period_end')
       .eq('user_id', userId)
       .maybeSingle()
+    if (entitlementError) throw new Error('Não foi possível ler sua assinatura. Tente de novo em instantes.')
+    if (
+      entitlement?.subscription_status === 'active' &&
+      entitlement.current_period_end &&
+      new Date(entitlement.current_period_end).getTime() > Date.now()
+    ) {
+      throw new Error('Sua assinatura já está ativa. Não há nada a regularizar.')
+    }
     const cycle = (entitlement?.billing_cycle as 'MONTHLY' | 'SEMIANNUAL' | 'ANNUAL' | null) || 'MONTHLY'
 
     const searchResp = await fetch(`${ASAAS_API_URL}/customers?email=${encodeURIComponent(user.email!)}`, {
@@ -96,8 +100,11 @@ serve(async (req) => {
       throw new Error(`E-mail ${user.email} não encontrado no Asaas.`)
     }
 
-    const planId = settings?.plan_id || 'profissional'
-    let totalToPay = (PLAN_PRICES[planId] || PLAN_PRICES['default'])[cycle]
+    const planId = entitlement?.plan_id
+    if (!planId || planId === 'default' || !PLAN_PRICES[planId]) {
+      throw new Error('Não encontramos o seu plano. Escolha um plano na página de planos.')
+    }
+    let totalToPay = PLAN_PRICES[planId][cycle]
 
     // Desconto de indicador (programa de indicação) já conquistado por essa
     // pessoa — mesma regra do process-checkout, aplicado aqui porque
@@ -148,3 +155,4 @@ serve(async (req) => {
     })
   }
 })
+

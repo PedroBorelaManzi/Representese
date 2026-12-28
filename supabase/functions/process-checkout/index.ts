@@ -81,6 +81,11 @@ serve(async (req) => {
     const { action, userId, planId, billingCycle, paymentMethod, coupon, customer = {}, creditCard, platform, useSavedCard } = body
     const couponPlatform: 'web' | 'android' = platform === 'android' ? 'android' : 'web';
     const canonicalPlanId = normalizePlanId(planId)
+    // O ciclo vem do navegador. Só mensal e anual são vendidos: o semestral da
+    // tabela é o equivalente MENSAL, e liberaria 190 dias pelo preço de 1 mês.
+    if (billingCycle && billingCycle !== 'MONTHLY' && billingCycle !== 'ANNUAL') {
+      return jsonResponse({ success: false, message: 'Ciclo de cobrança inválido.' }, 400);
+    }
     const clientIp = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
 
     const supabaseAdmin = createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!)
@@ -418,3 +423,4 @@ serve(async (req) => {
     return jsonResponse({ success: false, message: error.message }, 500)
   }
 })
+
