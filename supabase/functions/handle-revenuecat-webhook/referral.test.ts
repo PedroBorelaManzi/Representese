@@ -176,7 +176,7 @@ describe('referralPctFromOfferCode', () => {
   });
 
   it('ignora qualquer outro código (cupom, offer code comum, vazio)', () => {
-    expect(referralPctFromOfferCode('BLACK20')).toBeNull();
+    expect(referralPctFromOfferCode('PROMO20')).toBeNull();
     expect(referralPctFromOfferCode('referral_15')).toBeNull();
     expect(referralPctFromOfferCode('referral_100')).toBeNull();
     expect(referralPctFromOfferCode(undefined)).toBeNull();

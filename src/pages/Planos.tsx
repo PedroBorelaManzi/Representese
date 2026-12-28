@@ -240,7 +240,7 @@ export default function Planos() {
   const currentPlanId = user && isPayingCustomer ? settings.plan_id : undefined;
   const isProfissional = currentPlanId === 'profissional';
   // Diferença real Profissional -> Master no ciclo escolhido (nunca texto fixo:
-  // os preços mudaram na Black Friday e o "R$ 50" ficou errado).
+  // os preços já mudaram uma vez e o "R$ 50" ficou errado).
   const precoMensal = (p: typeof plans[0]) => Number(billingCycle === 'ANNUAL' ? p.annualPrice : p.price);
   const diferencaUpgradeMaster = (precoMensal(plans[2]) - precoMensal(plans[1])).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -274,15 +274,6 @@ export default function Planos() {
       </header>
 
       <div className="max-w-6xl mx-auto px-4 py-10 lg:px-8 lg:py-14">
-
-        {/* Black Friday: os preços da tabela já são os promocionais (sem cupom).
-            Só no site: nas lojas o preço é o da loja. */}
-        {!isStoreApp() && (
-          <div data-testid="banner-black-friday" className="mb-8 rounded-2xl bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-            <p className="text-[14px] font-black tracking-tight">Black Friday: planos <span className="text-emerald-400">a partir de R$ 49,90/mês</span></p>
-            <p className="text-[12px] font-semibold text-slate-300">Preço já com desconto, sem cupom. 7 dias de garantia.</p>
-          </div>
-        )}
 
         {/* Upsell para quem já é Profissional */}
         {isProfissional && (

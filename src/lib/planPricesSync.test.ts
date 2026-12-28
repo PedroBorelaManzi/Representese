@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { plans } from './plansData';
 
 // A tabela de preços existe copiada em 3 Edge Functions (que não importam do src/).
-// Já aconteceu de o webhook ficar com 97/147/197 depois da Black Friday: o sync do
+// Já aconteceu de o webhook ficar com 97/147/197 depois de uma mudança de preço: o sync do
 // desconto de indicação recalcularia a assinatura de quem entrou a 49,90 com base em 97.
 // Este teste falha se qualquer cópia divergir das outras ou da tabela do site.
 const FUNCTIONS = ['process-checkout', 'regularize-subscription', 'handle-asaas-webhook', 'handle-revenuecat-webhook'];

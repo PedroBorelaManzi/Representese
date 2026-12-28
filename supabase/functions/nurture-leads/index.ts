@@ -18,11 +18,6 @@ const SITE = 'https://www.representese.com'
 const ADMIN_TO = 'pedroborelamanzi@gmail.com'
 const WHATSAPP = 'https://wa.me/5515997472785'
 
-// Black Friday: preços promocionais na própria tabela (49,90/79,90/99,90), sem cupom. As datas abaixo só agendam os lembretes automáticos.
-// Os preços promocionais de Black Friday são os da tabela (sem cupom); o aviso nos e-mails vai até o fim de novembro.
-const OFERTA_FIM = Date.UTC(2026, 11, 1, 2, 59, 59)
-const bfAtivo = () => Date.now() < OFERTA_FIM
-
 const HOUR = 3600_000
 const DAY = 24 * HOUR
 
@@ -85,81 +80,10 @@ const li = (t: string) => `<p style="margin:0 0 10px 0;">${t}</p>`
 const button = (href: string, label: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0;"><tr><td style="background:#059669;border-radius:8px;"><a href="${href}" style="display:inline-block;padding:16px 30px;color:#ffffff;text-decoration:none;font-weight:900;font-size:14px;letter-spacing:0.8px;text-transform:uppercase;">${label}</a></td></tr></table>`
 
-const bfBox = () => bfAtivo()
-  ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 24px 0;"><tr><td style="background:#0f172a;border-radius:10px;padding:20px 22px;">
-      <div style="font-size:12px;font-weight:800;letter-spacing:2px;color:#fbbf24;text-transform:uppercase;">Black Friday</div>
-      <div style="font-size:22px;font-weight:900;color:#ffffff;line-height:1.25;margin:6px 0 8px 0;">Planos a partir de R$ 49,90 por mês</div>
-      <div style="font-size:14px;color:#cbd5e1;line-height:1.6;">Exclusivo <strong style="color:#6ee7b7;">R$ 49,90</strong> · Profissional <strong style="color:#6ee7b7;">R$ 79,90</strong> · Master <strong style="color:#6ee7b7;">R$ 99,90</strong><br/>Antes eram R$ 97, R$ 147 e R$ 197. <strong style="color:#ffffff;">Sem cupom:</strong> o preço já vem assim no site (representese.com). No aplicativo o preço é o da loja.</div>
-    </td></tr></table>`
-  : ''
-
-const BF_LINES =
-  li('✅ Cadastra seus clientes e vê quem está há dias sem comprar') +
-  li('✅ Cria pedidos com catálogo e gera o PDF na hora') +
-  li('✅ Agenda visitas e recebe aviso de retorno') +
-  li('✅ Usa até sem internet')
-
 function template(step: string, firstName: string, unsubUrl: string): { subject: string; html: string } {
   const nome = firstName ? esc(firstName) : ''
   const oi = nome ? `${nome}, ` : ''
   const L = (body: string, pre: string) => layout(body, unsubUrl, pre)
-
-  // bf3: e-mail único de Black Friday, SEM citar valores (pedido do Pedro, 15/11).
-  if (/^bf3_(conta|lead)$/.test(step)) {
-    const conta = step.endsWith('_conta')
-    const link = conta ? `${SITE}/login` : `${SITE}/planos`
-    const abertura = conta
-      ? `${oi ? nome + ', sua' : 'Sua'} conta no Represente-Se! está pronta, mas ainda sem plano.`
-      : `${oi ? nome + ', você' : 'Você'} deixou seus dados no Represente-Se!, mas ainda não começou.`
-    return {
-      subject: `${oi ? nome + ', a' : 'A'} Black Friday do Represente-Se! chegou 🔥`,
-      html: L(
-        p('<strong>A Black Friday chegou para quem vive de representação.</strong>') +
-        p(abertura) +
-        p('Baixamos o preço dos planos neste período. Antes de o ano acabar, vale organizar clientes, pedidos e visitas num lugar só e entrar em 2027 sem perder venda por esquecimento.') +
-        p('Com o Represente-Se! você:') +
-        BF_LINES +
-        p('<strong>7 dias de garantia:</strong> se não gostar, devolvemos tudo o que você pagou. Sem fidelidade.') +
-        button(link, 'Ver a condição de Black Friday') +
-        p('Quer ver o sistema funcionando antes de decidir? Responde este e-mail ou chama no <a href="' + WHATSAPP + '" style="color:#059669;font-weight:700;">WhatsApp</a>. Eu mesmo atendo.') +
-        p('Pedro,<br/>fundador do Represente-Se!'),
-        'A condição de Black Friday está no ar. Veja como começar.'),
-    }
-  }
-
-  // Black Friday: e-mail a quem ainda não assinou (conta sem plano ou só contato). Preços novos, sem cupom e sem prazo inventado.
-  if (/^(bf1|bf48|bflast)_(conta|lead)$/.test(step)) {
-    const ultimo = step.startsWith('bflast')
-    const h48 = step.startsWith('bf48')
-    const conta = step.endsWith('_conta')
-    const link = conta ? `${SITE}/login` : `${SITE}/planos`
-    const abertura = conta
-      ? `${oi ? nome + ', sua' : 'Sua'} conta no Represente-Se! está pronta, mas ainda sem plano.`
-      : `${oi ? nome + ', você' : 'Você'} deixou seus dados no Represente-Se!, mas ainda não começou.`
-    return {
-      subject: ultimo
-        ? `${oi ? nome + ', o' : 'O'} Exclusivo está por R$ 49,90 ⏰`
-        : h48
-          ? `${oi ? nome + ', Black' : 'Black'} Friday: planos a partir de R$ 49,90 🔥`
-          : `${oi ? nome + ', os' : 'Os'} planos baixaram: a partir de R$ 49,90 🔥`,
-      html: L(
-        p(`<strong>${ultimo ? 'Lembrete rápido sobre o preço.' : 'Baixamos o preço dos planos para a Black Friday.'}</strong>`) +
-        p(abertura) +
-        bfBox() +
-        p('O plano <strong>Exclusivo</strong>, que era R$ 97, agora custa <strong>R$ 49,90 por mês</strong>. O Profissional (até 5 empresas) sai por <strong>R$ 79,90</strong> e o Master (empresas ilimitadas) por <strong>R$ 99,90</strong>.') +
-        p('É assim:') +
-        li('<strong>01.</strong> ' + (conta ? 'Entra na sua conta' : 'Cria sua conta em 1 minuto')) +
-        li('<strong>02.</strong> Escolhe o plano') +
-        li('<strong>03.</strong> O preço novo já vem no pagamento, sem cupom') +
-        p('<br/><strong>Importante:</strong> esses preços valem <strong>pelo site representese.com</strong>. Dentro do aplicativo o preço é o da loja. Se você baixou o app, abra o link deste e-mail no navegador para assinar.') +
-        p('E você ainda tem <strong>7 dias de garantia</strong>: se não gostar, devolvemos 100% do valor. Com o sistema você:') +
-        BF_LINES +
-        button(link, ultimo ? 'Ver os planos' : h48 ? 'Aproveitar o preço novo' : 'Quero o preço novo') +
-        p('Ficou com dúvida? Responde este e-mail ou chama no <a href="' + WHATSAPP + '" style="color:#059669;font-weight:700;">WhatsApp</a>. Eu mesmo atendo.') +
-        p('Pedro,<br/>fundador do Represente-Se!'),
-        'Exclusivo por R$ 49,90, Profissional por R$ 79,90 e Master por R$ 99,90.'),
-    }
-  }
 
   if (step === 'h1') {
     return {
@@ -173,7 +97,6 @@ function template(step: string, firstName: string, unsubUrl: string): { subject:
         li('✅ Agenda visitas e recebe aviso de retorno') +
         li('✅ Usa até sem internet') +
         p('<strong>7 dias de garantia:</strong> se não gostar, devolvemos 100% do valor. Sem fidelidade.') +
-        bfBox() +
         button(`${SITE}/login`, 'Entrar e escolher meu plano') +
         p('Leva menos de 2 minutos.') +
         p('Equipe Represente-Se!'),
@@ -192,7 +115,6 @@ function template(step: string, firstName: string, unsubUrl: string): { subject:
         p('<strong>Pilar 02: Pedidos</strong><br/>Pedido com catálogo e PDF pronto na frente do cliente, até sem internet.') +
         p('<strong>Pilar 03: Agenda</strong><br/>Visitas marcadas e aviso de retorno para ninguém ficar para trás.') +
         p('<strong>Pilar 04: Faturamento</strong><br/>Quanto você vendeu e quanto tem de comissão, por empresa representada.') +
-        bfBox() +
         button(`${SITE}/login`, 'Quero começar agora') +
         p('<strong>7 dias de garantia:</strong> se não fizer sentido para você, devolvemos 100% do valor.') +
         button(`${SITE}/login`, 'Escolher meu plano') +
@@ -213,7 +135,6 @@ function template(step: string, firstName: string, unsubUrl: string): { subject:
         li('Não achou o plano certo para o seu caso?') +
         li('Teve algum problema na hora de assinar?') +
         p('Me responde este e-mail ou me chama no WhatsApp. <strong>Eu mesmo te atendo</strong> e deixo tudo pronto com você.') +
-        bfBox() +
         button(WHATSAPP, 'Falar com o Pedro no WhatsApp') +
         p('Pedro,<br/>fundador do Represente-Se!'),
         'Aconteceu alguma coisa? Eu mesmo te ajudo.'),
@@ -231,7 +152,6 @@ function template(step: string, firstName: string, unsubUrl: string): { subject:
       li('✅ Pedido com catálogo e PDF na hora, até sem internet') +
       li('✅ Avisos de retorno e faturamento por empresa representada') +
       p('<strong>7 dias de garantia:</strong> se não gostar, devolvemos 100% do valor. Sem fidelidade.') +
-      bfBox() +
       button(`${SITE}/planos`, 'Conhecer os planos') +
       p('Prefere conversar antes? Responde este e-mail ou chama no <a href="' + WHATSAPP + '" style="color:#059669;font-weight:700;">WhatsApp</a>. Eu mesmo atendo.') +
       p('Pedro,<br/>fundador do Represente-Se!'),
@@ -294,50 +214,15 @@ serve(async (req) => {
   if (!RESEND_API_KEY) return new Response(JSON.stringify({ success: false, message: 'RESEND_API_KEY ausente.' }), { status: 500 })
 
   // Prévia: manda os 4 modelos só para o endereço informado (não toca em ninguém mais).
-  const body = await req.json().catch(() => ({})) as { preview?: string; blast?: string }
+  const body = await req.json().catch(() => ({})) as { preview?: string }
   if (body.preview) {
     const to = String(body.preview)
     const unsubUrl = `${SUPABASE_URL}/functions/v1/nurture-leads?unsub=${encodeURIComponent(to)}&t=${await sign(secret, to)}`
-    for (const st of ['bf48_conta', 'bf48_lead', 'bflast_conta', 'bflast_lead']) {
+    for (const st of ['h1', 'd2', 'd7', 'lead1']) {
       const { subject, html } = template(st, 'Pedro', unsubUrl)
       await send({ from: FROM, to, reply_to: 'contato@representese.com', subject: `[PRÉVIA] ${subject}`, html })
     }
     return new Response(JSON.stringify({ success: true, preview: to }), { headers: { 'Content-Type': 'application/json' } })
-  }
-
-  // Envio em massa controlado (Black Friday): {"blast":"bf1"} manda uma vez para todo mundo que ainda não assinou.
-  // O lembrete "bflast" sai sozinho no último dia da campanha, para quem ainda não assinou.
-  // Lembretes automáticos de 30/10 (bf48) e 31/10 (bflast) CANCELADOS a pedido do Pedro (26/10): os preços novos não têm data de término.
-  // Só sai blast manual ({"blast":"bf1"|"bf2"}).
-  const autoStep: 'bf48' | 'bflast' | null = null
-  const blastStep = body.blast === 'bf1' || body.blast === 'bf2' || body.blast === 'bf3' ? body.blast : autoStep
-  if (blastStep) {
-    const { data: logsB } = await admin.from('email_nurture_log').select('email, step').eq('step', blastStep)
-    const doneB = new Set((logsB || []).map((l: { email: string }) => l.email))
-    const { data: contas } = await admin.rpc('nurture_candidates')
-    const { data: leads } = await admin.rpc('lead_candidates')
-    const alvo = [
-      ...((contas || []) as { email: string; name: string; user_id: string }[]).map((c) => ({ ...c, tipo: 'conta' as const })),
-      ...((leads || []) as { email: string; name: string }[]).map((l) => ({ ...l, user_id: null as string | null, tipo: 'lead' as const })),
-    ]
-    const enviados: string[] = []
-    for (const a of alvo) {
-      if (doneB.has(a.email)) continue
-      const unsubUrl = `${SUPABASE_URL}/functions/v1/nurture-leads?unsub=${encodeURIComponent(a.email)}&t=${await sign(secret, a.email)}`
-      const { subject, html } = template(`${blastStep === 'bf2' ? 'bf1' : blastStep}_${a.tipo}`, (a.name || '').trim().split(/\s+/)[0] || '', unsubUrl)
-      const { error: logErr } = await admin.from('email_nurture_log').insert({ email: a.email, user_id: a.user_id, step: blastStep })
-      if (logErr) continue
-      const ok = await send({
-        from: FROM, to: a.email, reply_to: 'contato@representese.com', subject, html,
-        headers: { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
-      })
-      if (ok) enviados.push(a.email)
-      else await admin.from('email_nurture_log').delete().eq('email', a.email).eq('step', blastStep)
-      await new Promise((r) => setTimeout(r, 600)) // respeita o limite de 2 envios/s do Resend
-    }
-    if (body.blast === 'bf1' || body.blast === 'bf2' || body.blast === 'bf3') {
-      return new Response(JSON.stringify({ success: true, blast: blastStep, enviados }), { headers: { 'Content-Type': 'application/json' } })
-    }
   }
 
   const { data: cands, error } = await admin.rpc('nurture_candidates')
@@ -346,8 +231,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({ success: false }), { status: 500 })
   }
 
-  // Teto de frequência: ninguém recebe dois e-mails em menos de 20h (a campanha da Black Friday
-  // tem prioridade e já gravou o log acima; os lembretes comuns é que ficam para depois).
+  // Teto de frequência: ninguém recebe dois e-mails em menos de 20h.
   const { data: recentes } = await admin.from('email_nurture_log').select('email').neq('step', ADMIN_STEP.id).gte('sent_at', new Date(Date.now() - 20 * HOUR).toISOString())
   const recentSet = new Set((recentes || []).map((r: { email: string }) => r.email))
 
@@ -387,6 +271,7 @@ serve(async (req) => {
   }
 
   // Contatos que deixaram os dados no site mas não criaram conta: um único e-mail de retomada.
+  // 'bf1' é o registro de um envio em massa antigo: quem já recebeu aquele e-mail não recebe este.
   const { data: leadsList } = await admin.rpc('lead_candidates')
   for (const l of (leadsList || []) as { email: string; name: string; created_at: string }[]) {
     const age = now - new Date(l.created_at).getTime()
