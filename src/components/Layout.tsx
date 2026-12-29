@@ -57,6 +57,7 @@ import { fetchAllRows } from '../lib/fetchAllRows';
 
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
 const OnboardingModal = React.lazy(() => import('./OnboardingModal'));
+const DuplicateClientsNotice = React.lazy(() => import('./DuplicateClientsNotice'));
 const SupportChatWidget = React.lazy(() => import('./SupportChatWidget').then(m => ({ default: m.SupportChatWidget })));
 
 export default function Layout() {
@@ -551,6 +552,12 @@ export default function Layout() {
         <React.Suspense fallback={null}>
           <SupportChatWidget />
         </React.Suspense>
+
+        {user && (
+          <React.Suspense fallback={null}>
+            <DuplicateClientsNotice key={user.id} userId={user.id} isOnline={isOnline} />
+          </React.Suspense>
+        )}
 
         <UpdateNudge />
         <ReferralNudge onOpen={() => { setSettingsInitialTab('referral'); setIsSettingsModalOpen(true); }} />
