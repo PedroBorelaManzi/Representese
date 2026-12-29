@@ -86,6 +86,10 @@ export function OrderCard({
           <InlineEditField type="percent" value={order.delivery_pct ?? 100} onSave={saveField(order, "delivery_pct")} label="Percentual entregue" />
         </div>
       </div>
+      <div className="mt-2 flex items-center gap-1.5 relative z-10 text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-widest">
+        <span className="shrink-0">Prazo:</span>
+        <InlineEditField type="text" value={order.payment_terms} onSave={saveField(order, "payment_terms")} label="Prazo de pagamento" placeholder="Ex.: 28/42/56" emptyText="Não informado" />
+      </div>
       <div className="mt-2 flex items-start gap-1.5 relative z-10 text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-widest">
         <span className="shrink-0 pt-1">Obs:</span>
         <InlineEditField type="textarea" value={order.notes} onSave={saveField(order, "notes")} label="Observações do pedido" placeholder="Nenhuma observação" className="flex-1 normal-case font-medium" />

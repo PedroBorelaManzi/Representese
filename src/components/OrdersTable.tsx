@@ -34,7 +34,7 @@ const TD = "px-4 py-3 align-middle text-xs text-slate-700 dark:text-zinc-200";
 
 /**
  * Visualização "lista" dos pedidos — a mesma tabela em "Empresas & Pedidos" e
- * "Entregas". 10 colunas, rola na horizontal (não cabem numa tela só). Células
+ * "Entregas". Rola na horizontal (as colunas não cabem numa tela só). Células
  * de data/agenda/valor/obs/NF/nº continuam editáveis inline, igual aos cards.
  */
 export function OrdersTable({ orders, onSelectOrder, saveField, emptyLabel = "Nenhum pedido encontrado.", className, flush, onNfStatusChange, onDelete }: OrdersTableProps) {
@@ -45,13 +45,14 @@ export function OrdersTable({ orders, onSelectOrder, saveField, emptyLabel = "Ne
       className
     )}>
       <div className="overflow-x-auto custom-scrollbar">
-        <table className="w-full min-w-[1520px] border-collapse">
+        <table className="w-full min-w-[1680px] border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-zinc-950/80 backdrop-blur border-b border-slate-200 dark:border-zinc-800">
             <tr>
               <th className={TH}>Representada</th>
               <th className={TH}>Cliente</th>
               <th className={TH}>Nº do pedido</th>
               <th className={TH}>Data</th>
+              <th className={TH}>Prazo</th>
               <th className={TH}>Agenda de entrega</th>
               <th className={TH}>Data da entrega</th>
               <th className={cn(TH, "min-w-[220px]")}>Observação</th>
@@ -65,7 +66,7 @@ export function OrdersTable({ orders, onSelectOrder, saveField, emptyLabel = "Ne
           <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/70">
             {orders.length === 0 ? (
               <tr>
-                <td colSpan={onDelete ? 12 : 11} className="px-4 py-16 text-center text-[11px] font-black text-slate-400 uppercase tracking-widest">
+                <td colSpan={onDelete ? 13 : 12} className="px-4 py-16 text-center text-[11px] font-black text-slate-400 uppercase tracking-widest">
                   {emptyLabel}
                 </td>
               </tr>
@@ -107,6 +108,9 @@ export function OrdersTable({ orders, onSelectOrder, saveField, emptyLabel = "Ne
                     </td>
                     <td className={TD}>
                       <InlineEditField type="date" value={order.created_at} onSave={saveField(order, "created_at")} label="Data do pedido" />
+                    </td>
+                    <td className={cn(TD, "whitespace-nowrap font-bold")}>
+                      <InlineEditField type="text" value={order.payment_terms} onSave={saveField(order, "payment_terms")} label="Prazo de pagamento" placeholder="Ex.: 28/42/56" emptyText="Não informado" />
                     </td>
                     <td className={TD}>
                       <InlineEditField type="text" value={order.delivery_schedule} onSave={saveField(order, "delivery_schedule")} label="Agenda de entrega" placeholder="Ex.: manhã, 14h…" />

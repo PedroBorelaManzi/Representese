@@ -14,6 +14,8 @@ interface InlineEditFieldProps {
   className?: string;
   /** Rótulo pro leitor de tela quando o valor está vazio (ex.: "Data de entrega"). */
   label?: string;
+  /** Texto mostrado quando não há valor (padrão: "—"). */
+  emptyText?: string;
 }
 
 const formatBRL = (n: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(n);
@@ -58,7 +60,7 @@ const displayValue = (value: InlineEditFieldProps["value"], type: FieldType): st
 /** Campo editável in-place — clique revela um input, salva no blur/Enter,
  *  Escape cancela. Uma implementação só, reaproveitada nos cards de
  *  Pedidos/Empresas e na tabela de Entregas. */
-export function InlineEditField({ value, type, onSave, placeholder, className, label }: InlineEditFieldProps) {
+export function InlineEditField({ value, type, onSave, placeholder, className, label, emptyText }: InlineEditFieldProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -150,7 +152,7 @@ export function InlineEditField({ value, type, onSave, placeholder, className, l
       )}
     >
       <span className={cn(type === "textarea" ? "line-clamp-2 whitespace-pre-line" : "truncate", value === null || value === undefined || value === "" ? "text-slate-300 dark:text-zinc-600" : "text-slate-900 dark:text-zinc-100")}>
-        {displayValue(value, type)}
+        {emptyText && (value === null || value === undefined || value === "") ? emptyText : displayValue(value, type)}
       </span>
       {saving ? (
         <Loader2 className="w-3 h-3 text-emerald-500 animate-spin shrink-0" />
