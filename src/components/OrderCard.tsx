@@ -41,7 +41,7 @@ export function OrderCard({
         </div>
       </div>
 
-      <div className="relative z-10 mb-6 md:mb-8">
+      <div className="relative z-10 mb-3 md:mb-4">
         <p className="text-[7px] md:text-[8px] font-black text-emerald-400 uppercase tracking-widest leading-none mb-2">Cliente Adquirente</p>
         <h4 className="text-sm md:text-base font-black uppercase text-slate-900 dark:text-zinc-100 truncate leading-tight">
           {order.client?.name || "Cliente Desconhecido"}
@@ -53,7 +53,7 @@ export function OrderCard({
         )}
       </div>
 
-      <div className="pt-5 md:pt-7 border-t border-slate-50 dark:border-zinc-800/50 flex justify-between items-center relative z-10">
+      <div className="pt-3 md:pt-4 border-t border-slate-50 dark:border-zinc-800/50 flex justify-between items-center relative z-10">
         <span className="px-3 md:px-5 py-1.5 md:py-2 bg-emerald-600 text-white text-[8px] md:text-[9px] font-black uppercase tracking-[0.1em] rounded-full group-hover:bg-slate-900 transition-colors">
           {order.category}
         </span>
